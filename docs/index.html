@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Impressora IA — Converta Relatórios A4 em Cupom Térmico com Gemini</title>
+  <meta name="description" content="Impressora virtual gratuita para Windows que intercepta relatórios A4 de qualquer ERP e imprime em impressoras térmicas 80mm e 58mm via Google Gemini e ESC/POS." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#" class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+        </span>
+        <span class="brand-name">Impressora IA</span>
+      </a>
+      <nav class="nav-links" aria-label="Navegação">
+        <a href="#como-funciona">Como funciona</a>
+        <a href="#exemplos">Exemplos</a>
+        <a href="#impressoras">Impressoras</a>
+        <a href="#instalacao">Instalação</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost" href="https://github.com/hneemias/impressora_ia" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn btn-primary" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">Baixar Grátis</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill-badge">Open Source • 100% Gratuito para Windows</div>
+          <h1>Transforme relatórios A4 do seu ERP em cupom térmico em segundos.</h1>
+          <p class="hero-lead">
+            Seu sistema só imprime em folha A4? A <strong>Impressora IA</strong> cria uma impressora virtual no Windows, usa o <strong>Google Gemini</strong> para adaptar o layout para bobina <strong>80mm ou 58mm</strong> sem alterar nenhum valor e imprime direto na sua térmica via ESC/POS.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">
+              Baixar Instalador Windows
+            </a>
+            <a class="btn btn-outline btn-lg" href="https://github.com/hneemias/impressora_ia" target="_blank" rel="noopener">
+              Ver Código no GitHub
+            </a>
+          </div>
+          <div class="hero-meta">
+            <span>Windows 10 / 11 (64-bit)</span>
+            <span>&bull;</span>
+            <span>Windows 7 SP1 (32/64-bit)</span>
+            <span>&bull;</span>
+            <span>Não precisa instalar Python</span>
+          </div>
+        </div>
+
+        <div class="hero-video-wrap">
+          <div class="video-frame">
+            <video controls playsinline preload="metadata" poster="assets/cena4_cupom_termico.png">
+              <source src="assets/demo.mp4" type="video/mp4" />
+              Seu navegador não suporta vídeo HTML5.
+            </video>
+          </div>
+          <p class="video-caption">Demonstração em 54 segundos: do relatório A4 ao cupom cortado na térmica.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Como funciona -->
+    <section id="como-funciona" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <h2>Como funciona na prática</h2>
+          <p>Sem trocar de ERP, sem pagar módulos extras e sem programação.</p>
+        </div>
+        <div class="steps-grid">
+          <article class="card">
+            <span class="step-num">01</span>
+            <h3>Imprima na "Impressora IA"</h3>
+            <p>No seu ERP ou leitor de PDF, clique em imprimir normalmente e escolha a impressora virtual <strong>Impressora IA</strong>. O Windows envia o documento direto para o serviço local na porta 9100.</p>
+          </article>
+          <article class="card">
+            <span class="step-num">02</span>
+            <h3>IA adapta para 80mm ou 58mm</h3>
+            <p>O Google Gemini reestrutura tabelas largas de A4 em um cupom limpo, removendo espaços vazios e validando automaticamente a soma dos itens com o total.</p>
+          </article>
+          <article class="card">
+            <span class="step-num">03</span>
+            <h3>Sai direto na térmica</h3>
+            <p>Confira no preview ou ative a <strong>impressão automática</strong>. O comando ESC/POS vai direto para sua impressora com acentuação PT-BR, QR Code nativo e corte na guilhotina.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exemplos Antes / Depois -->
+    <section id="exemplos" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Antes (A4) &rarr; Depois (Bobina 80mm)</h2>
+          <p>Veja como documentos extensos de ERP ficam organizados no papel térmico mantendo 100% da fidelidade numérica.</p>
+        </div>
+        <div class="examples-grid">
+          <div class="card example-card">
+            <div class="example-label label-a4">Documento Original (A4 do ERP)</div>
+            <ul class="a4-list">
+              <li>Cabeçalhos repetidos em todas as páginas</li>
+              <li>Tabelas largas com 7+ colunas quebradas</li>
+              <li>"2ª via" duplicada na mesma folha A4</li>
+              <li>Campos vazios (ex.: <code>Tel.: () -</code>) e rodapés de paginação</li>
+              <li>Desperdício de papel A4, toner e tempo no balcão</li>
+            </ul>
+          </div>
+
+          <div class="card example-card">
+            <div class="example-label label-thermal">Saída na Impressora IA (80mm / 48 col)</div>
+            <pre class="receipt-preview">       PEDIDO DE VENDA #4821
+   COMERCIO EXEMPLO LTDA - EPP
+====================================
+Cliente:     Joao Silva
+Data:        26/12/2026 18:45
+Pagamento:   PIX
+------------------------------------
+ITEM / DESCRICAO               VALOR
+------------------------------------
+01 Cabo USB-C Reforcado
+   2 x 25,00                   50,00
+02 Bobina Termica 80mm
+   3 x 12,00                   36,00
+------------------------------------
+====================================
+TOTAL GERAL                 R$ 86,00
+====================================
+            [ QR CODE ]
+     Obrigado pela preferencia!</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Capturas de tela -->
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <h2>Painel simples e direto ao ponto</h2>
+          <p>Interface web local rápida em <code>127.0.0.1:8765</code>, com fila em tempo real e criador de layouts por IA.</p>
+        </div>
+        <div class="screenshots-grid">
+          <figure class="card shot-card">
+            <img src="assets/ui_queue.png" alt="Painel Fila e Preview térmico da Impressora IA" loading="lazy" />
+            <figcaption><strong>Fila &amp; Preview:</strong> acompanhe os documentos em tempo real, revise o cupom e envie com um clique.</figcaption>
+          </figure>
+          <figure class="card shot-card">
+            <img src="assets/ui_about.png" alt="Instaladores e apoio ao projeto Impressora IA" loading="lazy" />
+            <figcaption><strong>Pronto para uso:</strong> instaladores nativos para Windows 7, 10 e 11 sem dependências complicadas.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Impressoras compatíveis -->
+    <section id="impressoras" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Impressoras Térmicas Compatíveis</h2>
+          <p>Compatível com qualquer impressora térmica ESC/POS instalada no spooler do Windows (USB, Rede ou Serial).</p>
+        </div>
+        <div class="printers-grid">
+          <div class="printer-chip"><strong>Tanca</strong><span>TP-620, TP-650 e linha ESC/POS</span></div>
+          <div class="printer-chip"><strong>Elgin</strong><span>i9, i7, i8 e linha térmica</span></div>
+          <div class="printer-chip"><strong>Epson</strong><span>TM-T20, TM-T20X, TM-T88</span></div>
+          <div class="printer-chip"><strong>Bematech</strong><span>MP-4200 TH, MP-2800</span></div>
+          <div class="printer-chip"><strong>Daruma &amp; Sweda</strong><span>DR800, SI-300 e compatíveis</span></div>
+          <div class="printer-chip"><strong>Recursos ESC/POS</strong><span>CP860 / CP850, negrito, QR Code e guilhotina</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Requisitos e Instalação -->
+    <section id="instalacao" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <h2>Requisitos e Instalação</h2>
+          <p>Escolha o instalador adequado para o seu Windows e comece em menos de 3 minutos.</p>
+        </div>
+        <div class="install-grid">
+          <div class="card">
+            <h3>1. Baixe o instalador</h3>
+            <p>Acesse a página de <a href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">Releases no GitHub</a>:</p>
+            <ul class="clean-list">
+              <li><strong>Windows 10 / 11 (64-bit):</strong> <code>ImpressoraIA_Win11_Setup.exe</code></li>
+              <li><strong>Windows 7 SP1 (32/64-bit):</strong> <code>ImpressoraIA_Win7_32_64_Setup.exe</code> <em>(requer .NET Framework 4.6.2+ / 4.8)</em></li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>2. Configure no painel</h3>
+            <ol class="clean-list">
+              <li>Abra o painel da <strong>Impressora IA</strong> (ícone na bandeja do Windows).</li>
+              <li>Em <strong>Configurações</strong>, cole sua <strong>Gemini API Key</strong> gratuita do Google AI Studio e clique em <strong>Testar Conexão</strong>.</li>
+              <li>Selecione sua impressora térmica real e clique em <strong>Imprimir Teste Térmico</strong>.</li>
+              <li>Pronto! Agora basta imprimir na <code>Impressora IA</code> de dentro do seu ERP.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA Final -->
+    <section class="section cta-section">
+      <div class="container cta-box">
+        <h2>Resolva a impressão térmica hoje mesmo</h2>
+        <p>Projeto open source criado por <strong>Hneemias Souza Barbosa</strong> para resolver uma dor real de clientes no balcão — gratuito para todos, com opção de pagar um café para o dev dentro do painel.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">
+            Baixar Instalador Grátis
+          </a>
+          <a class="btn btn-outline btn-lg" href="https://github.com/hneemias/impressora_ia" target="_blank" rel="noopener">
+            Código-fonte no GitHub
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Impressora IA &mdash; Open Source para Windows</span>
+      <a href="https://github.com/hneemias/impressora_ia" target="_blank" rel="noopener">github.com/hneemias/impressora_ia</a>
+    </div>
+  </footer>
+</body>
+</html>
