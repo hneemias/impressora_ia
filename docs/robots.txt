@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hneemias.github.io/impressora_ia/sitemap.xml

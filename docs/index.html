@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Impressora IA — Converta Relatórios A4 em Cupom Térmico com Gemini</title>
-  <meta name="description" content="Impressora virtual gratuita para Windows que intercepta relatórios A4 de qualquer ERP e imprime em impressoras térmicas 80mm e 58mm via Google Gemini e ESC/POS." />
+  <meta name="google-site-verification" content="E0ldJtdcT1EpyxThcPOZfUDgacdGXFyIMNsSA2dm4iA" />
+  <title>Impressora Virtual para Cupom Térmico | Conversor A4 para 80mm e 58mm</title>
+  <meta name="description" content="Converta relatórios de ERP, PDF e documentos A4 em cupons térmicos de 58mm e 80mm. Impressora virtual para Windows com Google Gemini e suporte ESC/POS. Gratuito e open source." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <a href="#" class="brand">
+      <a href="index.html" class="brand">
         <span class="brand-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="6 9 6 2 18 2 18 9"></polyline>
@@ -22,8 +23,9 @@
       </a>
       <nav class="nav-links" aria-label="Navegação">
         <a href="#como-funciona">Como funciona</a>
+        <a href="#diferencial">Diferencial</a>
+        <a href="#privacidade">Privacidade</a>
         <a href="#exemplos">Exemplos</a>
-        <a href="#impressoras">Impressoras</a>
         <a href="#instalacao">Instalação</a>
       </nav>
       <div class="topbar-actions">
@@ -39,9 +41,9 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <div class="pill-badge">Open Source • 100% Gratuito para Windows</div>
-          <h1>Transforme relatórios A4 do seu ERP em cupom térmico em segundos.</h1>
+          <h1>Impressora virtual para cupom térmico: do relatório A4 para 80mm e 58mm.</h1>
           <p class="hero-lead">
-            Seu sistema só imprime em folha A4? A <strong>Impressora IA</strong> cria uma impressora virtual no Windows, usa o <strong>Google Gemini</strong> para adaptar o layout para bobina <strong>80mm ou 58mm</strong> sem alterar nenhum valor e imprime direto na sua térmica via ESC/POS.
+            Seu ERP só imprime em folha A4? A <strong>Impressora IA</strong> cria uma impressora virtual no Windows, usa o <strong>Google Gemini</strong> para reestruturar o documento em bobina <strong>80mm ou 58mm</strong> sem alterar nenhum valor e imprime direto na sua térmica via ESC/POS.
           </p>
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">
@@ -56,7 +58,7 @@
             <span>&bull;</span>
             <span>Windows 7 SP1 (32/64-bit)</span>
             <span>&bull;</span>
-            <span>Não precisa instalar Python</span>
+            <span>Gratuito e Open Source</span>
           </div>
         </div>
 
@@ -67,7 +69,6 @@
               Seu navegador não suporta vídeo HTML5.
             </video>
           </div>
-          <p class="video-caption">Demonstração em 54 segundos: do relatório A4 ao cupom cortado na térmica.</p>
         </div>
       </div>
     </section>
@@ -83,7 +84,7 @@
           <article class="card">
             <span class="step-num">01</span>
             <h3>Imprima na "Impressora IA"</h3>
-            <p>No seu ERP ou leitor de PDF, clique em imprimir normalmente e escolha a impressora virtual <strong>Impressora IA</strong>. O Windows envia o documento direto para o serviço local na porta 9100.</p>
+            <p>No seu ERP ou leitor de PDF, clique em imprimir normalmente e escolha a impressora virtual <strong>Impressora IA</strong>. O Windows captura o documento automaticamente.</p>
           </article>
           <article class="card">
             <span class="step-num">02</span>
@@ -99,8 +100,32 @@
       </div>
     </section>
 
+    <!-- Diferencial Técnico -->
+    <section id="diferencial" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Por que não é apenas um redimensionador de PDF?</h2>
+          <p>Encolher uma folha A4 para caber em 80mm gera letras microscópicas e ilegíveis. A Impressora IA entende o documento antes de imprimir.</p>
+        </div>
+        <div class="steps-grid">
+          <article class="card">
+            <h3>Interpreta a estrutura</h3>
+            <p>A IA identifica título, dados do cliente, lista de itens, totais, observações e QR Code em qualquer relatório A4, mesmo sem integração direta com o ERP.</p>
+          </article>
+          <article class="card">
+            <h3>Reorganiza tabelas e limpa excessos</h3>
+            <p>Colunas largas são convertidas em blocos legíveis para 48 ou 32 colunas. Cabeçalhos repetidos de página, campos vazios e "2ª via" duplicada são removidos.</p>
+          </article>
+          <article class="card">
+            <h3>Preserva 100% dos valores</h3>
+            <p>Com saída estruturada (JSON Schema) e checagem numérica, quantidades, preços unitários e totais são preservados fielmente, gerando alerta se houver divergência.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- Exemplos Antes / Depois -->
-    <section id="exemplos" class="section">
+    <section id="exemplos" class="section section-alt">
       <div class="container">
         <div class="section-header">
           <h2>Antes (A4) &rarr; Depois (Bobina 80mm)</h2>
@@ -145,11 +170,11 @@ TOTAL GERAL                 R$ 86,00
     </section>
 
     <!-- Capturas de tela -->
-    <section class="section section-alt">
+    <section class="section">
       <div class="container">
         <div class="section-header">
           <h2>Painel simples e direto ao ponto</h2>
-          <p>Interface web local rápida em <code>127.0.0.1:8765</code>, com fila em tempo real e criador de layouts por IA.</p>
+          <p>Interface web local rápida, com fila em tempo real, preview fiel da bobina e criador de layouts com IA.</p>
         </div>
         <div class="screenshots-grid">
           <figure class="card shot-card">
@@ -158,14 +183,14 @@ TOTAL GERAL                 R$ 86,00
           </figure>
           <figure class="card shot-card">
             <img src="assets/ui_about.png" alt="Instaladores e apoio ao projeto Impressora IA" loading="lazy" />
-            <figcaption><strong>Pronto para uso:</strong> instaladores nativos para Windows 7, 10 e 11 sem dependências complicadas.</figcaption>
+            <figcaption><strong>Pronto para uso:</strong> instaladores nativos para Windows 7, 10 e 11 sem configurações complexas.</figcaption>
           </figure>
         </div>
       </div>
     </section>
 
     <!-- Impressoras compatíveis -->
-    <section id="impressoras" class="section">
+    <section id="impressoras" class="section section-alt">
       <div class="container">
         <div class="section-header">
           <h2>Impressoras Térmicas Compatíveis</h2>
@@ -178,6 +203,34 @@ TOTAL GERAL                 R$ 86,00
           <div class="printer-chip"><strong>Bematech</strong><span>MP-4200 TH, MP-2800</span></div>
           <div class="printer-chip"><strong>Daruma &amp; Sweda</strong><span>DR800, SI-300 e compatíveis</span></div>
           <div class="printer-chip"><strong>Recursos ESC/POS</strong><span>CP860 / CP850, negrito, QR Code e guilhotina</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacidade e Transparência -->
+    <section id="privacidade" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Privacidade, Dados e Uso da API</h2>
+          <p>Transparência total para quem utiliza a Impressora IA em empresas, comércios e escritórios.</p>
+        </div>
+        <div class="privacy-grid">
+          <article class="card">
+            <h3>O que é enviado à API</h3>
+            <p>Apenas o documento impresso na <strong>Impressora IA</strong> (PDF, imagem ou texto) e as instruções do perfil escolhido são enviados para a API oficial do Google Gemini para extração da estrutura do cupom.</p>
+          </article>
+          <article class="card">
+            <h3>Processamento direto</h3>
+            <p>Não existe servidor intermediário do autor. Toda comunicação ocorre diretamente entre o aplicativo instalado no seu Windows e a API do Google usando a sua chave.</p>
+          </article>
+          <article class="card">
+            <h3>Armazenamento local</h3>
+            <p>Configurações, perfis de layout e histórico de impressões ficam gravados apenas no seu computador, podendo ser apagados pela própria interface a qualquer momento.</p>
+          </article>
+          <article class="card">
+            <h3>Chave de API e documentos sensíveis</h3>
+            <p>Cada usuário utiliza sua própria <strong>Gemini API Key</strong> (o Google AI Studio possui cota gratuita e planos pagos diretamente com o Google). Para documentos altamente sigilosos, verifique as políticas da sua conta Google antes do envio.</p>
+          </article>
         </div>
       </div>
     </section>
@@ -201,8 +254,8 @@ TOTAL GERAL                 R$ 86,00
           <div class="card">
             <h3>2. Configure no painel</h3>
             <ol class="clean-list">
-              <li>Abra o painel da <strong>Impressora IA</strong> (ícone na bandeja do Windows).</li>
-              <li>Em <strong>Configurações</strong>, cole sua <strong>Gemini API Key</strong> gratuita do Google AI Studio e clique em <strong>Testar Conexão</strong>.</li>
+              <li>Abra o painel da <strong>Impressora IA</strong> pelo ícone na bandeja do Windows.</li>
+              <li>Em <strong>Configurações</strong>, cole sua <strong>Gemini API Key</strong> do Google AI Studio e clique em <strong>Testar Conexão</strong>.</li>
               <li>Selecione sua impressora térmica real e clique em <strong>Imprimir Teste Térmico</strong>.</li>
               <li>Pronto! Agora basta imprimir na <code>Impressora IA</code> de dentro do seu ERP.</li>
             </ol>
@@ -211,11 +264,41 @@ TOTAL GERAL                 R$ 86,00
       </div>
     </section>
 
-    <!-- CTA Final -->
-    <section class="section cta-section">
+    <!-- Guias e Casos de Uso (SEO) -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Guias e Casos de Uso</h2>
+          <p>Explore em detalhes como a Impressora IA atende diferentes cenários de impressão térmica.</p>
+        </div>
+        <div class="guides-grid">
+          <a class="card guide-link" href="conversao-a4-para-bobina-termica.html">
+            <h3>Conversão de A4 para bobina térmica</h3>
+            <p>Como transformar relatórios A4 em cupons nítidos para 80mm e 58mm sem perder informações.</p>
+          </a>
+          <a class="card guide-link" href="impressora-virtual-para-erp.html">
+            <h3>Impressora virtual para ERP</h3>
+            <p>Imprima direto de sistemas legados ou ERPs fechados sem precisar alterar o código do sistema.</p>
+          </a>
+          <a class="card guide-link" href="impressao-de-relatorios-80mm.html">
+            <h3>Impressão de relatórios em 80mm</h3>
+            <p>Boas práticas de colunas, acentuação PT-BR, QR Code e guilhotina para bobinas de 80mm.</p>
+          </a>
+          <a class="card guide-link" href="conversao-pdf-para-esc-pos.html">
+            <h3>Conversão de PDF para ESC/POS</h3>
+            <p>Entenda como o PDF gerado pelo Windows é interpretado e enviado em bytes RAW ESC/POS.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA Final / História -->
+    <section class="section section-alt cta-section">
       <div class="container cta-box">
-        <h2>Resolva a impressão térmica hoje mesmo</h2>
-        <p>Projeto open source criado por <strong>Hneemias Souza Barbosa</strong> para resolver uma dor real de clientes no balcão — gratuito para todos, com opção de pagar um café para o dev dentro do painel.</p>
+        <h2>Por que este projeto existe?</h2>
+        <p>
+          A <strong>Impressora IA</strong> nasceu para resolver uma dor real dos meus clientes no dia a dia de balcão: sistemas que só geram relatórios em A4, obrigando a gastar papel grande e tempo mesmo tendo uma impressora térmica ao lado. Por acreditar que essa solução simples pode ajudar muitas outras empresas, comércios, oficinas e instituições, decidi disponibilizar o projeto <strong>gratuitamente e em código aberto (open source)</strong> para quem precisar — com a opção voluntária de pagar um café para o desenvolvedor dentro do painel.
+        </p>
         <div class="hero-cta">
           <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">
             Baixar Instalador Grátis
@@ -230,7 +313,7 @@ TOTAL GERAL                 R$ 86,00
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span>Impressora IA &mdash; Open Source para Windows</span>
+      <span>Impressora IA &mdash; Criado por Hneemias Souza Barbosa &bull; Open Source para Windows</span>
       <a href="https://github.com/hneemias/impressora_ia" target="_blank" rel="noopener">github.com/hneemias/impressora_ia</a>
     </div>
   </footer>
