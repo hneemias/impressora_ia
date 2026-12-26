@@ -160,6 +160,19 @@ O script executa 3 etapas:
 2. Gera `dist/ImpressoraIA_Win11_Setup.exe` a partir de `installer/setup_win11.iss`.
 3. Gera `dist/ImpressoraIA_Win7_32_64_Setup.exe` a partir de `installer/setup_win7.iss`.
 
+### Checklist para Publicar Nova Versão (Release)
+
+Antes de rodar `.\build_installers.ps1` e publicar uma nova tag `vX.Y.Z`:
+1. Atualize `CurrentVersion` em `native_src/UpdateChecker.cs` (ex.: `"1.0.1"`).
+2. Atualize `MyAppVersion` em `installer/setup_win11.iss` e `installer/setup_win7.iss` (ex.: `"1.0.1"`).
+3. Rode `.\build_installers.ps1` para gerar o novo `ImpressoraIA.exe` e os instaladores em `dist/`.
+4. Faça o commit e push na `main`, depois crie e envie a tag:
+   ```powershell
+   git tag v1.0.1
+   git push origin v1.0.1
+   ```
+   O workflow `.github/workflows/release.yml` publicará automaticamente o novo Release e notificará os usuários via auto-update.
+
 ---
 
 ## Estrutura do Projeto
