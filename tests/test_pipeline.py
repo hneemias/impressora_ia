@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import asyncio
+import unittest
+
+from app.ai_processor import build_user_prompt, validate_receipt_numbers
+from app.schemas import AppConfig, KeyValueField, PromptProfile, ReceiptDocument, ReceiptItem, ReceiptSection, TotalRow
+from app.spooler_server import VirtualPrinterSpoolerServer, detect_payload_format
+from app.thermal_renderer import build_test_receipt, render_escpos, render_preview_text
+
+
+class TestImpressoraIAPipeline(unittest.TestCase):
+    def test_detect_pdf_with_pjl_header(self) -> None:
+        raw = b"\x1b%-12345X@PJL ENTER LANGUAGE=PDF\r\n%PDF-1.7\nhello\n%%EOF\r\n\x1b%-12345X"
+        cleaned, mime, ext = detect_payload_format(raw)
+        self.assertEqual(mime, "application/pdf")
+        self.assertEqual(ext, ".pdf")
+        self.assertTrue(cleaned.startswith(b"%PDF-1.7"))
+        self.assertTrue(cleaned.strip().endswith(b"%%EOF"))
+
+    def test_preview_respects_column_width(self) -> None:
+        receipt = build_test_receipt("Tanca TP-620", 58, 32)
+        preview = render_preview_text(receipt, chars_per_line=32)
+        for line in preview.splitlines():
+            self.assertLessEqual(len(line), 32, f"Linha excedeu 32 colunas: {line!r}")
+
+    def test_escpos_output_contains_init_and_cut(self) -> None:
+        cfg = AppConfig(paper_width_mm=80, chars_per_line=48, encoding="cp860", auto_cut=True)
+        receipt = build_test_receipt("Tanca TP-620", 80, 48)
+        receipt.qr_code = "https://exemplo.com/pedido/123"
+        raw = render_escpos(receipt, cfg)
+        self.assertTrue(raw.startswith(b"\x1b@"))
+        self.assertIn(b"\x1dV\x42\x00", raw)  # Corte parcial
+        self.assertIn(b"\x1d(k", raw)  # QR Code nativo
+
+    def test_numeric_validation_detects_mismatch(self) -> None:
+        receipt = ReceiptDocument(
+            title="PEDIDO 10",
+            metadata=[KeyValueField(label="Cliente", value="Teste")],
+            sections=[
+                ReceiptSection(
+                    items=[
+                        ReceiptItem(description="Item A", quantity="1", unit_price="10,00", total_price="10,00"),
+                        ReceiptItem(description="Item B", quantity="2", unit_price="15,00", total_price="30,00"),
+                    ]
+                )
+            ],
+            totals=[TotalRow(label="TOTAL", value="R$ 50,00", highlight=True)],
+        )
+        warnings = validate_receipt_numbers(receipt)
+        self.assertEqual(len(warnings), 1)
+
+    def test_prompt_includes_layout_contract_when_reference_pinned(self) -> None:
+        cfg = AppConfig(paper_width_mm=80, chars_per_line=48)
+        example = build_test_receipt("ELGIN i9", 80, 48)
+        profile = PromptProfile(
+            id="p1",
+            name="Padrao OS",
+            description="Teste",
+            instructions="Converta.",
+            reference_example=example,
+        )
+        prompt = build_user_prompt(cfg, profile)
+        self.assertIn("MODELO DE LAYOUT FIXADO", prompt)
+        self.assertIn(example.title, prompt)
+        self.assertIn("Data/Hora", prompt)
+
+    def test_tcp_spooler_receives_pdf_and_ignores_empty_probe(self) -> None:
+        async def run_scenario() -> list[tuple[bytes, str, str]]:
+            received: list[tuple[bytes, str, str]] = []
+
+            async def on_job(data: bytes, mime: str, filename: str) -> None:
+                received.append((data, mime, filename))
+
+            server = VirtualPrinterSpoolerServer("127.0.0.1", 19199, on_job)
+            await server.start()
+            self.assertTrue(server.is_running)
+
+            try:
+                # Sonda vazia (deve ser ignorada)
+                _r1, w1 = await asyncio.open_connection("127.0.0.1", 19199)
+                w1.close()
+                await w1.wait_closed()
+
+                # Envio real de PDF
+                _r2, w2 = await asyncio.open_connection("127.0.0.1", 19199)
+                w2.write(b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+                await w2.drain()
+                w2.close()
+                await w2.wait_closed()
+
+                await asyncio.sleep(0.25)
+            finally:
+                await server.stop()
+
+            return received
+
+        received_jobs = asyncio.run(run_scenario())
+        self.assertEqual(len(received_jobs), 1)
+        self.assertEqual(received_jobs[0][1], "application/pdf")
+        self.assertTrue(received_jobs[0][2].endswith(".pdf"))
+
+
+if __name__ == "__main__":
+    unittest.main()

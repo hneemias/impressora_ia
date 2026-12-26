@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Impressora IA — Conversor Térmico com Gemini</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar Operacional (App Shell) -->
+    <aside class="sidebar" aria-label="Navegação principal">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Impressora IA</span>
+          <span class="brand-tagline">Spooler Térmico Inteligente</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" role="tablist" aria-label="Seções do painel">
+        <button class="nav-item tab active" data-tab="queue" data-route="/fila" role="tab" aria-selected="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+            <path d="M8 7h8"></path>
+            <path d="M8 11h8"></path>
+            <path d="M8 15h5"></path>
+          </svg>
+          <span class="nav-label">Fila &amp; Preview</span>
+          <span class="nav-badge" id="tab-queue-count">0</span>
+        </button>
+
+        <button class="nav-item tab" data-tab="creator" data-route="/criar-layout" role="tab" aria-selected="false">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"></path>
+          </svg>
+          <span class="nav-label">Criar Layout (IA)</span>
+        </button>
+
+        <button class="nav-item tab" data-tab="profiles" data-route="/perfis" role="tab" aria-selected="false">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          </svg>
+          <span class="nav-label">Perfis de IA</span>
+        </button>
+
+        <button class="nav-item tab" data-tab="settings" data-route="/configuracoes" role="tab" aria-selected="false">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+          </svg>
+          <span class="nav-label">Configurações</span>
+        </button>
+
+        <button class="nav-item tab" data-tab="about" data-route="/sobre" role="tab" aria-selected="false">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 8h1a4 4 0 1 1 0 8h-1"></path>
+            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path>
+            <line x1="6" y1="2" x2="6" y2="4"></line>
+            <line x1="10" y1="2" x2="10" y2="4"></line>
+            <line x1="14" y1="2" x2="14" y2="4"></line>
+          </svg>
+          <span class="nav-label">Sobre &amp; Apoiar</span>
+        </button>
+      </nav>
+
+      <!-- Telemetria de Sistema na Sidebar -->
+      <div class="sidebar-status">
+        <div class="sidebar-status-title">Status do Serviço</div>
+        <div class="status-list">
+          <div class="status-row pill" id="pill-spooler" title="Servidor TCP aguardando impressões do Windows">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="status-text" id="pill-spooler-text">Spooler: ...</span>
+          </div>
+          <div class="status-row pill" id="pill-virtual" title="Status da impressora virtual no Windows">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="status-text" id="pill-virtual-text">Virtual: ...</span>
+          </div>
+          <div class="status-row pill" id="pill-target" title="Impressora térmica de destino">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="status-text" id="pill-target-text">Destino: ...</span>
+          </div>
+        </div>
+        <button type="button" class="sidebar-credit" id="btn-sidebar-credit" title="Ver créditos e apoiar o projeto">
+          Criado por <strong>Hneemias Souza Barbosa</strong>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <div class="main-container">
+      <header class="page-header">
+        <div class="page-heading">
+          <h1 id="page-title">Fila &amp; Preview</h1>
+          <p class="page-subtitle" id="page-subtitle">Acompanhe impressões do ERP em tempo real, revise o cupom e envie para a térmica.</p>
+        </div>
+
+        <div class="header-controls">
+          <label class="mode-switch" title="Quando ativo, imprime direto na térmica assim que a IA finalizar">
+            <input type="checkbox" id="quick-auto-print" />
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="switch-label" id="quick-auto-print-label">Revisar antes</span>
+          </label>
+
+          <button type="button" class="btn-icon-toggle" id="btn-theme-toggle" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro">
+            <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <svg class="icon icon-sun hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="page-content">
+        <!-- Banner de pendências de configuração -->
+        <div id="setup-banner" class="setup-banner hidden" role="status">
+          <div class="setup-banner-left">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span id="setup-banner-text"></span>
+          </div>
+          <button class="btn btn-sm btn-primary" id="setup-banner-cta" type="button">Configurar agora</button>
+        </div>
+
+        <!-- ABA 1: FILA E PREVIEW -->
+        <main class="tab-panel active" id="panel-queue">
+          <div class="queue-layout">
+            <!-- Coluna Esquerda: Upload rápido + Lista de jobs -->
+            <section class="card queue-sidebar">
+              <div class="card-header">
+                <h2>Fila de Impressões</h2>
+                <button class="btn btn-ghost btn-sm" id="btn-clear-jobs" type="button" title="Limpar histórico de impressões">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6"></path><path d="M14 11v6"></path>
+                  </svg>
+                  Limpar
+                </button>
+              </div>
+
+              <div class="dropzone" id="dropzone">
+                <input type="file" id="file-input" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" hidden />
+                <div class="dropzone-icon-box" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                  </svg>
+                </div>
+                <div class="dropzone-title">Arraste um relatório A4 para testar</div>
+                <div class="dropzone-sub">PDF, PNG, JPG ou TXT — ou imprima direto do ERP na <strong>Impressora IA</strong></div>
+                <div class="dropzone-controls">
+                  <select id="upload-profile-select" class="input input-sm" aria-label="Perfil de IA para o teste"></select>
+                  <button class="btn btn-primary btn-sm" type="button" id="btn-choose-file">Enviar arquivo</button>
+                </div>
+              </div>
+
+              <div class="job-list" id="job-list" role="listbox" aria-label="Lista de impressões">
+                <div class="empty-state">
+                  <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                  </svg>
+                  <p>Nenhuma impressão recebida ainda.</p>
+                  <small>Envie um arquivo de teste acima ou mande imprimir do ERP selecionando a impressora virtual.</small>
+                </div>
+              </div>
+            </section>
+
+            <!-- Coluna Direita: Detalhes & Preview Térmico -->
+            <section class="card preview-panel" id="preview-panel">
+              <div class="empty-preview" id="empty-preview">
+                <div class="empty-preview-badge" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+                    <path d="M8 7h8"></path><path d="M8 11h8"></path><path d="M8 15h5"></path>
+                  </svg>
+                </div>
+                <h3>Selecione uma impressão para visualizar</h3>
+                <p>Aqui você confere o cupom térmico gerado pelo Gemini, valida os totais, fixa o layout como padrão ou envia para a impressora real.</p>
+              </div>
+
+              <div class="job-detail hidden" id="job-detail">
+                <div class="detail-header">
+                  <div class="detail-heading-block">
+                    <div class="detail-title-row">
+                      <h2 id="detail-title">Documento</h2>
+                      <span class="status-badge" id="detail-status"></span>
+                    </div>
+                    <div class="detail-meta" id="detail-meta"></div>
+                  </div>
+                  <div class="detail-actions">
+                    <a class="btn btn-ghost btn-sm" id="btn-open-original" target="_blank" rel="noopener">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <line x1="10" y1="14" x2="21" y2="3"></line>
+                      </svg>
+                      Original
+                    </a>
+                    <button class="btn btn-secondary btn-sm" id="btn-pin-template" type="button" title="Trava este layout exato como molde obrigatório do Gemini para este perfil">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                      </svg>
+                      Fixar Padrão
+                    </button>
+                    <button class="btn btn-secondary btn-sm" id="btn-reprocess-toggle" type="button">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="23 4 23 10 17 10"></polyline>
+                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                      </svg>
+                      Reprocessar
+                    </button>
+                    <button class="btn btn-primary btn-sm" id="btn-print-job" type="button">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                        <rect x="6" y="14" width="12" height="8"></rect>
+                      </svg>
+                      <span id="btn-print-job-label">Imprimir na Térmica</span>
+                    </button>
+                    <button class="btn btn-danger-ghost btn-icon-only" id="btn-delete-job" type="button" aria-label="Excluir esta impressão" title="Excluir esta impressão">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Barra de reprocessamento rápida -->
+                <div class="reprocess-box hidden" id="reprocess-box">
+                  <div class="reprocess-row">
+                    <div class="field">
+                      <label for="reprocess-profile">Perfil de IA</label>
+                      <select id="reprocess-profile" class="input input-sm"></select>
+                    </div>
+                    <div class="field grow">
+                      <label for="reprocess-custom">Ajuste rápido de instrução (opcional)</label>
+                      <input id="reprocess-custom" class="input input-sm" placeholder="Ex: Remova os preços unitários e destaque o endereço de entrega" />
+                    </div>
+                    <button class="btn btn-primary btn-sm" id="btn-run-reprocess" type="button">Rodar Gemini</button>
+                  </div>
+                </div>
+
+                <!-- Alertas / Erros / Notas IA -->
+                <div id="detail-error" class="alert alert-error hidden" role="alert"></div>
+                <div id="detail-warnings" class="alert alert-warning hidden" role="status"></div>
+                <div id="detail-ai-notes" class="alert alert-info hidden"></div>
+
+                <!-- Sub-abas Preview vs JSON -->
+                <div class="subtabs-bar">
+                  <div class="subtabs" role="tablist">
+                    <button class="subtab active" data-subtab="paper" type="button" role="tab" aria-selected="true">Preview do Cupom</button>
+                    <button class="subtab" data-subtab="json" type="button" role="tab" aria-selected="false">JSON Estruturado</button>
+                  </div>
+                  <div class="paper-spec-actions">
+                    <span class="mono-chip" id="paper-spec-chip">80mm • 48 col</span>
+                    <button class="btn btn-ghost btn-sm" id="btn-copy-preview" type="button" title="Copiar texto do cupom">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                      </svg>
+                      Copiar
+                    </button>
+                  </div>
+                </div>
+
+                <div class="subtab-content active" id="subtab-paper">
+                  <div class="thermal-stage">
+                    <div class="thermal-paper" id="thermal-paper">
+                      <pre id="thermal-preview-pre"></pre>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="subtab-content" id="subtab-json">
+                  <pre class="json-viewer" id="json-viewer"></pre>
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <!-- ABA 2: CRIAR LAYOUT COM GEMINI -->
+        <main class="tab-panel" id="panel-creator">
+          <div class="creator-layout">
+            <section class="card">
+              <div class="card-header">
+                <h2>Criador Automático de Layout</h2>
+                <span class="mono-chip">A4 → Gemini → Molde Fixado</span>
+              </div>
+              <p class="muted">Envie um PDF, imagem ou texto de exemplo do seu ERP. O Gemini analisa o documento, cria as regras reutilizáveis e fixa o molde térmico padronizado.</p>
+
+              <div class="dropzone creator-dropzone" id="creator-dropzone">
+                <input type="file" id="creator-file-input" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" hidden />
+                <div class="dropzone-icon-box accent" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"></path>
+                  </svg>
+                </div>
+                <div class="dropzone-title" id="creator-file-label">Arraste o PDF modelo aqui ou clique para escolher</div>
+                <div class="dropzone-sub">Suporta PDF, PNG, JPG ou TXT</div>
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-creator-choose">Selecionar arquivo modelo</button>
+              </div>
+
+              <div class="field field-spaced">
+                <label for="creator-goal">Orientações extras para o Gemini (opcional)</label>
+                <textarea id="creator-goal" class="input" rows="3" placeholder="Ex: É um recibo de dízimo da igreja. Gere apenas 1 via, destaque o valor recebido e coloque linha de assinatura no final."></textarea>
+              </div>
+
+              <div class="btn-row">
+                <button class="btn btn-primary" type="button" id="btn-creator-generate" disabled>
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"></path>
+                  </svg>
+                  <span id="btn-creator-generate-label">Criar Layout com Gemini</span>
+                </button>
+              </div>
+
+              <div id="creator-result-form" class="creator-result hidden">
+                <hr class="divider" />
+                <div class="card-header">
+                  <h2>Perfil Sugerido pela IA</h2>
+                  <span class="pin-pill" id="creator-duration-pill">Pronto</span>
+                </div>
+
+                <div class="form-grid">
+                  <div class="field full">
+                    <label for="creator-prof-name">Nome do Perfil</label>
+                    <input id="creator-prof-name" class="input" />
+                  </div>
+                  <div class="field full">
+                    <label for="creator-prof-desc">Descrição</label>
+                    <input id="creator-prof-desc" class="input" />
+                  </div>
+                  <div class="field full">
+                    <label for="creator-prof-instructions">Instruções Geradas (editáveis)</label>
+                    <textarea id="creator-prof-instructions" class="input textarea" rows="8"></textarea>
+                  </div>
+                </div>
+
+                <div class="btn-row">
+                  <button class="btn btn-secondary" type="button" id="btn-creator-print-draft">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                      <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    Imprimir Teste
+                  </button>
+                  <button class="btn btn-ghost" type="button" id="btn-creator-save">Salvar Perfil</button>
+                  <button class="btn btn-primary" type="button" id="btn-creator-save-activate">Salvar e Ativar</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="card preview-panel">
+              <div class="empty-preview" id="creator-empty-preview">
+                <div class="empty-preview-badge" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"></path>
+                  </svg>
+                </div>
+                <h3>Preview do Novo Layout</h3>
+                <p>Envie um PDF modelo ao lado e clique em <strong>Criar Layout com Gemini</strong> para visualizar o cupom padronizado. Você pode testar na térmica ou ajustar antes de salvar.</p>
+              </div>
+
+              <div id="creator-preview-content" class="hidden">
+                <div class="detail-header">
+                  <div>
+                    <h2 id="creator-preview-title">Novo Layout Térmico</h2>
+                    <div class="detail-meta" id="creator-preview-meta"></div>
+                  </div>
+                </div>
+
+                <div id="creator-warnings" class="alert alert-warning hidden" role="status"></div>
+
+                <div class="subtabs-bar">
+                  <div class="subtabs" role="tablist">
+                    <button class="subtab active" data-creator-subtab="paper" type="button" role="tab" aria-selected="true">Preview do Cupom</button>
+                    <button class="subtab" data-creator-subtab="json" type="button" role="tab" aria-selected="false">JSON do Molde Fixado</button>
+                  </div>
+                </div>
+
+                <div class="creator-subtab-content active" id="creator-subtab-paper">
+                  <div class="thermal-stage">
+                    <div class="thermal-paper">
+                      <pre id="creator-thermal-pre"></pre>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="creator-subtab-content" id="creator-subtab-json">
+                  <pre class="json-viewer" id="creator-json-viewer"></pre>
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <!-- ABA 3: PERFIS DE IA -->
+        <main class="tab-panel" id="panel-profiles">
+          <div class="profiles-layout">
+            <section class="card">
+              <div class="card-header">
+                <h2>Perfis de Transformação</h2>
+                <button class="btn btn-primary btn-sm" id="btn-new-profile" type="button">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  Novo Perfil
+                </button>
+              </div>
+              <p class="muted">Cada perfil define como o Gemini adapta o relatório A4 para a bobina térmica. Ative o perfil que deseja usar nas impressões vindas do ERP.</p>
+              <div class="profile-list" id="profile-list"></div>
+            </section>
+
+            <section class="card">
+              <div class="card-header">
+                <h2 id="profile-editor-title">Editar Perfil</h2>
+                <div class="card-actions">
+                  <button class="btn btn-danger-ghost btn-sm" id="btn-delete-profile" type="button">Excluir</button>
+                  <button class="btn btn-primary btn-sm" id="btn-save-profile" type="button">Salvar Perfil</button>
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="prof-name">Nome do Perfil</label>
+                  <input id="prof-name" class="input" placeholder="Ex: Pedido de Venda ERP" />
+                </div>
+                <div class="field">
+                  <label for="prof-desc">Descrição curta</label>
+                  <input id="prof-desc" class="input" placeholder="Quando usar este perfil..." />
+                </div>
+                <div class="field full">
+                  <label for="prof-instructions">Instruções para o Gemini (Prompt)</label>
+                  <textarea id="prof-instructions" class="input textarea" rows="10" placeholder="Descreva exatamente quais campos manter, remover ou destacar..."></textarea>
+                </div>
+                <div class="field full">
+                  <div class="reference-box" id="profile-reference-box">
+                    <div class="reference-box-header">
+                      <div>
+                        <strong id="profile-reference-title">Layout Fixado (Molde Obrigatório)</strong>
+                        <div class="muted" id="profile-reference-summary">Nenhum layout fixado. Abra uma impressão aprovada na aba "Fila &amp; Preview" e clique em "Fixar Padrão".</div>
+                      </div>
+                      <button class="btn btn-danger-ghost btn-sm hidden" type="button" id="btn-unpin-profile">Remover Molde</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <!-- ABA 4: CONFIGURAÇÕES -->
+        <main class="tab-panel" id="panel-settings">
+          <div class="settings-grid">
+            <!-- Card 1: Gemini -->
+            <section class="card">
+              <div class="card-header">
+                <div class="card-title-icon">
+                  <span class="step-badge">1</span>
+                  <h2>Inteligência Artificial (Google Gemini)</h2>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-test-gemini" type="button">Testar Conexão</button>
+              </div>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="cfg-api-key">Gemini API Key</label>
+                  <div class="input-group">
+                    <input id="cfg-api-key" type="password" class="input" placeholder="AIza..." autocomplete="off" />
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-key">Mostrar</button>
+                  </div>
+                  <small class="hint">Salva apenas localmente neste computador.</small>
+                </div>
+
+                <div class="field full">
+                  <details class="api-guide" open>
+                    <summary>
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                      </svg>
+                      Como gerar sua Gemini API Key gratuitamente (passo a passo)
+                    </summary>
+                    <ol class="api-guide-steps">
+                      <li>
+                        Acesse o <strong>Google AI Studio</strong>:
+                        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+                      </li>
+                      <li>Entre com uma conta Google (Gmail) sua ou da empresa.</li>
+                      <li>Clique em <strong>“Criar chave de API”</strong> (<em>Create API key</em>) e selecione ou crie um projeto.</li>
+                      <li>Copie a chave gerada (começa com <code>AIza...</code>) e cole no campo acima.</li>
+                      <li>Clique em <strong>Testar Conexão</strong> e depois em <strong>Salvar Configurações</strong>.</li>
+                    </ol>
+                    <p class="api-guide-note">
+                      O Google oferece nível gratuito para começar e o modelo <code>gemini-flash-latest</code> tem custo baixíssimo para uso intenso. Nunca compartilhe sua chave com terceiros.
+                    </p>
+                  </details>
+                </div>
+
+                <div class="field full">
+                  <label for="cfg-model">Modelo Gemini</label>
+                  <div class="input-group">
+                    <input id="cfg-model" class="input" list="gemini-models" placeholder="gemini-flash-latest" />
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-load-models" title="Consulta no Google quais modelos estão ativos para sua API Key">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="23 4 23 10 17 10"></polyline>
+                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                      </svg>
+                      Buscar Modelos
+                    </button>
+                  </div>
+                  <datalist id="gemini-models">
+                    <option value="gemini-flash-latest">gemini-flash-latest (Recomendado — sempre o Flash atual)</option>
+                    <option value="gemini-flash-lite-latest">gemini-flash-lite-latest (Mais econômico)</option>
+                    <option value="gemini-pro-latest">gemini-pro-latest (Relatórios complexos)</option>
+                  </datalist>
+                  <small class="hint"><code>gemini-flash-latest</code> funciona em chaves novas e antigas. Se um modelo for descontinuado, o app troca automaticamente para o disponível na sua chave.</small>
+                </div>
+              </div>
+            </section>
+
+            <!-- Card 2: Impressora Virtual -->
+            <section class="card">
+              <div class="card-header">
+                <div class="card-title-icon">
+                  <span class="step-badge">2</span>
+                  <h2>Impressora Virtual (Entrada do ERP)</h2>
+                </div>
+                <span class="status-badge" id="cfg-virtual-badge">Verificando...</span>
+              </div>
+              <p class="muted">Cria uma impressora nativa no Windows redirecionada para a porta TCP local deste app (compatível com Windows 7, 10 e 11).</p>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="cfg-virtual-name">Nome no Windows</label>
+                  <input id="cfg-virtual-name" class="input" placeholder="Impressora IA" />
+                </div>
+                <div class="field">
+                  <label for="cfg-listen-port">Porta TCP Local</label>
+                  <input id="cfg-listen-port" type="number" class="input" min="1024" max="65535" />
+                </div>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btn-install-virtual" type="button">Instalar Impressora Virtual (Admin)</button>
+                <button class="btn btn-danger-ghost" id="btn-uninstall-virtual" type="button">Remover Impressora</button>
+                <button class="btn btn-ghost btn-sm" id="btn-refresh-printers-top" type="button">Atualizar Status</button>
+              </div>
+            </section>
+
+            <!-- Card 3: Impressora Real -->
+            <section class="card full-span">
+              <div class="card-header">
+                <div class="card-title-icon">
+                  <span class="step-badge">3</span>
+                  <h2>Impressora Térmica de Destino (Saída Real)</h2>
+                </div>
+                <div class="card-actions">
+                  <button class="btn btn-ghost btn-sm" id="btn-refresh-printers" type="button">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                    </svg>
+                    Atualizar Lista
+                  </button>
+                  <button class="btn btn-secondary btn-sm" id="btn-test-print" type="button">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                      <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    Imprimir Teste Térmico
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-grid three-cols">
+                <div class="field full">
+                  <label for="cfg-target-printer">Impressora instalada no Windows</label>
+                  <select id="cfg-target-printer" class="input"></select>
+                </div>
+
+                <div class="field">
+                  <label for="cfg-paper-width">Largura da Bobina</label>
+                  <select id="cfg-paper-width" class="input">
+                    <option value="80">80mm (Padrão — 48 colunas)</option>
+                    <option value="58">58mm (Compacta — 32 colunas)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="cfg-chars-line">Caracteres por Linha</label>
+                  <input id="cfg-chars-line" type="number" class="input" min="24" max="64" />
+                </div>
+
+                <div class="field">
+                  <label for="cfg-encoding">Codificação (Acentos PT-BR)</label>
+                  <select id="cfg-encoding" class="input">
+                    <option value="cp860">CP860 — Português (Tanca / Elgin / Epson)</option>
+                    <option value="cp850">CP850 — Multilingual</option>
+                    <option value="cp1252">CP1252 — Windows Latin</option>
+                    <option value="ascii_clean">Sem acentos (ASCII seguro)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="cfg-feed-lines">Linhas de avanço no final</label>
+                  <input id="cfg-feed-lines" type="number" class="input" min="1" max="12" />
+                </div>
+
+                <div class="field checkbox-field">
+                  <label><input type="checkbox" id="cfg-auto-cut" /> Cortar papel automaticamente (guilhotina)</label>
+                  <label><input type="checkbox" id="cfg-auto-print" /> Imprimir automaticamente sem revisão</label>
+                  <label><input type="checkbox" id="cfg-cash-drawer" /> Acionar pulso de abertura de gaveta</label>
+                </div>
+              </div>
+
+              <div class="save-bar">
+                <span class="muted">As alterações entram em vigor imediatamente ao salvar.</span>
+                <button class="btn btn-primary" id="btn-save-settings" type="button">Salvar Configurações</button>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <!-- ABA 5: SOBRE & APOIAR -->
+        <main class="tab-panel" id="panel-about">
+          <div class="about-grid">
+            <!-- Coluna Esquerda: Créditos do Autor -->
+            <section class="card about-author-card">
+              <div class="author-hero">
+                <div class="author-avatar" aria-hidden="true">HB</div>
+                <div class="author-identity">
+                  <span class="author-role-chip">Criador &amp; Desenvolvedor</span>
+                  <h2>Hneemias Souza Barbosa</h2>
+                  <p class="author-tagline">Idealizador e desenvolvedor do <strong>Impressora IA</strong></p>
+                </div>
+              </div>
+
+              <p class="about-description">
+                O <strong>Impressora IA</strong> nasceu para resolver uma dor real de quem usa ERPs e sistemas engessados: interceptar relatórios A4 automaticamente, transformá-los com inteligência artificial em layouts térmicos limpos e padronizados e enviá-los direto para a impressora de cupom.
+              </p>
+
+              <div class="contact-card">
+                <div class="contact-card-left">
+                  <div class="contact-icon-box" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                    </svg>
+                  </div>
+                  <div>
+                    <div class="contact-label">Contato &amp; Suporte</div>
+                    <a class="contact-email" href="mailto:hneemias.barbosa@gmail.com">hneemias.barbosa@gmail.com</a>
+                  </div>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-copy-author-email" type="button">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  Copiar
+                </button>
+              </div>
+
+              <div class="about-specs">
+                <div class="spec-tile">
+                  <span class="spec-label">Versão</span>
+                  <strong class="spec-value">1.0.0</strong>
+                </div>
+                <div class="spec-tile">
+                  <span class="spec-label">Compatibilidade</span>
+                  <strong class="spec-value">Windows 7 / 10 / 11</strong>
+                </div>
+                <div class="spec-tile">
+                  <span class="spec-label">Motor</span>
+                  <strong class="spec-value">ESC/POS + Gemini</strong>
+                </div>
+              </div>
+            </section>
+
+            <!-- Coluna Direita: Doar um Café via Pix -->
+            <section class="card coffee-card">
+              <div class="coffee-header">
+                <div class="coffee-icon-badge" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17 8h1a4 4 0 1 1 0 8h-1"></path>
+                    <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path>
+                    <line x1="6" y1="2" x2="6" y2="4"></line>
+                    <line x1="10" y1="2" x2="10" y2="4"></line>
+                    <line x1="14" y1="2" x2="14" y2="4"></line>
+                  </svg>
+                </div>
+                <div>
+                  <div class="coffee-title-row">
+                    <h2>Doe um Café ao Desenvolvedor</h2>
+                    <span class="pix-pill">Pix</span>
+                  </div>
+                  <p class="muted" style="margin: 2px 0 0;">O Impressora IA facilitou a sua rotina? Apoie o projeto com um café!</p>
+                </div>
+              </div>
+
+              <div class="pix-qr-stage">
+                <div class="pix-qr-frame">
+                  <img src="/static/pix-qrcode.svg" alt="QR Code Pix para doar um café a Hneemias Souza Barbosa" width="212" height="212" />
+                </div>
+                <span class="pix-qr-caption">Aponte a câmera no app do seu banco — você escolhe o valor</span>
+              </div>
+
+              <div class="pix-key-box">
+                <div class="pix-key-meta">
+                  <span class="pix-key-label">Chave Pix (E-mail)</span>
+                  <code class="pix-key-value" id="pix-key-text">hneemias.barbosa@gmail.com</code>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-copy-pix-key" type="button">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  Copiar Chave Pix
+                </button>
+              </div>
+
+              <div class="pix-extra-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-copy-pix-brcode" type="button">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="3" width="7" height="7"></rect>
+                    <rect x="3" y="14" width="7" height="7"></rect>
+                    <path d="M14 14h3v3h-3z"></path>
+                    <path d="M17 17h4v4h-4z"></path>
+                  </svg>
+                  Copiar Pix Copia e Cola
+                </button>
+                <span class="muted pix-thanks">Beneficiário: Hneemias Souza Barbosa</span>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- ModalConfirm acessível com focus trap (substitui window.confirm) -->
+  <div class="modal-backdrop hidden" id="modal-confirm" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-message">
+    <div class="modal-card">
+      <h3 id="modal-title">Confirmar ação</h3>
+      <p id="modal-message"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="modal-cancel" type="button">Cancelar</button>
+        <button class="btn btn-danger" id="modal-ok" type="button">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Container de Toasts estilo Sonner (substitui alert) -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
