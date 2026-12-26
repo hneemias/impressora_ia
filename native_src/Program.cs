@@ -123,6 +123,9 @@ namespace ImpressoraIA
 
         private static void RunTrayLoop(string panelUrl)
         {
+            var uiMarshal = new Control();
+            uiMarshal.CreateControl();
+
             var menu = new ContextMenuStrip();
             var itemOpen = new ToolStripMenuItem("Abrir Painel (Fila & Preview)");
             itemOpen.Font = new Font(itemOpen.Font, FontStyle.Bold);
@@ -133,6 +136,9 @@ namespace ImpressoraIA
 
             var itemConfig = new ToolStripMenuItem("Configurações & Impressoras");
             itemConfig.Click += delegate { OpenUrl(panelUrl + "/configuracoes"); };
+
+            var itemUpdate = new ToolStripMenuItem("Verificar atualização...");
+            itemUpdate.Click += delegate { UpdateChecker.CheckInBackground(true, uiMarshal, _trayIcon, Shutdown); };
 
             var itemQuit = new ToolStripMenuItem("Encerrar");
             itemQuit.Click += delegate
@@ -145,6 +151,8 @@ namespace ImpressoraIA
             menu.Items.Add(itemCreator);
             menu.Items.Add(itemConfig);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(itemUpdate);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(itemQuit);
 
             _trayIcon = new NotifyIcon
@@ -155,6 +163,8 @@ namespace ImpressoraIA
                 Visible = true
             };
             _trayIcon.DoubleClick += delegate { OpenUrl(panelUrl + "/fila"); };
+
+            UpdateChecker.CheckInBackground(false, uiMarshal, _trayIcon, Shutdown);
 
             Application.Run();
         }

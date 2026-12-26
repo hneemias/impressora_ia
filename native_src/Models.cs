@@ -153,6 +153,7 @@ namespace ImpressoraIA
         public bool auto_print { get; set; }
         public bool open_cash_drawer { get; set; }
         public string active_profile_id { get; set; }
+        public string skipped_update_version { get; set; }
         public List<PromptProfile> profiles { get; set; }
 
         public AppConfig()
@@ -172,6 +173,7 @@ namespace ImpressoraIA
             auto_print = false;
             open_cash_drawer = false;
             active_profile_id = "cupom_padrao";
+            skipped_update_version = "";
             profiles = new List<PromptProfile>();
         }
     }
