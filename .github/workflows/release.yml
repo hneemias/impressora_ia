@@ -1,0 +1,33 @@
+name: Publicar Release Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Criar Release com Instaladores
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Publicar GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Impressora IA ${{ github.ref_name }} — Instaladores Windows"
+          generate_release_notes: true
+          body: |
+            ## Qual instalador baixar?
+
+            - **Windows 10 ou Windows 11 (64-bit):** baixe **`ImpressoraIA_Win11_Setup.exe`**
+            - **Windows 7 SP1 (32-bit ou 64-bit):** baixe **`ImpressoraIA_Win7_32_64_Setup.exe`** *(requer Microsoft .NET Framework 4.6.2+ / 4.8)*
+
+            > **Importante:** Não é necessário instalar Python. Após instalar, abra o painel, informe sua **Gemini API Key** em **Configurações** e selecione sua impressora térmica.
+          files: |
+            dist/ImpressoraIA_Win11_Setup.exe
+            dist/ImpressoraIA_Win7_32_64_Setup.exe

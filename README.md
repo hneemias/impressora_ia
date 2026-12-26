@@ -2,6 +2,14 @@
 
 Middleware local para Windows que simula uma impressora virtual (**`Impressora IA`**), intercepta relatórios A4 enviados por ERPs ou outros sistemas, envia o documento para o **Google Gemini** reestruturar no formato de bobina térmica (**80mm** ou **58mm**) e despacha os comandos **ESC/POS** diretamente para a impressora térmica física (Tanca, Elgin, Epson, Bematech, Daruma, Sweda, etc.).
 
+## Baixar para Windows (Usuários Finais)
+
+Não precisa instalar Python nem configurar ambiente de desenvolvimento:
+
+- **[Baixar Última Versão (Releases)](https://github.com/hneemias/impressora_ia/releases/latest)**
+  - **Windows 10 / 11 (64-bit):** baixe `ImpressoraIA_Win11_Setup.exe`
+  - **Windows 7 SP1 (32/64-bit):** baixe `ImpressoraIA_Win7_32_64_Setup.exe` *(requer .NET Framework 4.6.2+ / 4.8)*
+
 ---
 
 ## Sumário
