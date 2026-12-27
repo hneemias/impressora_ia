@@ -32,6 +32,8 @@ namespace ImpressoraIA
         private Thread _acceptThread;
         private volatile bool _stopRequested;
 
+        public int ActivePort { get; private set; }
+
         public LocalHttpServer(
             string host,
             int port,
@@ -49,15 +51,33 @@ namespace ImpressoraIA
         public void Start()
         {
             _stopRequested = false;
-            _listener = new TcpListener(IPAddress.Parse(_host), _port);
-            _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _listener.Start();
+            int candidate = _port;
+            for (int offset = 0; offset <= 20; offset++)
+            {
+                int tryPort = candidate + offset;
+                try
+                {
+                    var listener = new TcpListener(IPAddress.Parse(_host), tryPort);
+                    listener.ExclusiveAddressUse = true;
+                    listener.Start();
+                    _listener = listener;
+                    ActivePort = tryPort;
+                    if (offset > 0)
+                        Logger.Warn(string.Format("Porta {0} já estava em uso; painel web iniciado na porta {1}.", _port, ActivePort));
+                    break;
+                }
+                catch (SocketException ex)
+                {
+                    if (offset == 20)
+                        throw new InvalidOperationException(string.Format("Nenhuma porta livre encontrada a partir da {0}: {1}", _port, ex.Message));
+                }
+            }
 
             _acceptThread = new Thread(AcceptLoop);
             _acceptThread.IsBackground = true;
             _acceptThread.Name = "HttpAccept";
             _acceptThread.Start();
-            Logger.Info(string.Format("Painel web ativo em http://{0}:{1}", _host, _port));
+            Logger.Info(string.Format("Painel web ativo em http://{0}:{1}", _host, ActivePort));
         }
 
         public void Stop()

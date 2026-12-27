@@ -9,6 +9,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace ImpressoraIA
 {
@@ -23,10 +24,35 @@ namespace ImpressoraIA
 
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.1.0";
+        public const string CurrentVersion = "1.1.1";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/hneemias/impressora_ia/releases/latest";
 
         private static UpdateToastForm _activeToast;
+
+        public static bool IsWindows10OrHigher()
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                {
+                    if (key != null)
+                    {
+                        object majorObj = key.GetValue("CurrentMajorVersionNumber");
+                        if (majorObj != null && Convert.ToInt32(majorObj) >= 10)
+                            return true;
+
+                        object buildObj = key.GetValue("CurrentBuildNumber") ?? key.GetValue("CurrentBuild");
+                        int build;
+                        if (buildObj != null && int.TryParse(Convert.ToString(buildObj), out build) && build >= 10240)
+                            return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return Environment.OSVersion.Version.Major >= 10;
+        }
 
         public static Version ParseVersion(string raw)
         {
@@ -60,7 +86,7 @@ namespace ImpressoraIA
             string tag = Convert.ToString(root["tag_name"]) ?? "";
             string htmlUrl = root.ContainsKey("html_url") ? Convert.ToString(root["html_url"]) : "https://github.com/hneemias/impressora_ia/releases/latest";
 
-            bool isWin10Plus = Environment.OSVersion.Version.Major >= 10;
+            bool isWin10Plus = IsWindows10OrHigher();
             string preferredAsset = isWin10Plus ? "ImpressoraIA_Win11_Setup.exe" : "ImpressoraIA_Win7_32_64_Setup.exe";
             string fallbackAsset = isWin10Plus ? "ImpressoraIA_Win7_32_64_Setup.exe" : "ImpressoraIA_Win11_Setup.exe";
 

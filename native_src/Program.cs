@@ -56,6 +56,7 @@ namespace ImpressoraIA
 
                 _http = new LocalHttpServer("127.0.0.1", webPort, _jobs, delegate { return _spooler; }, RestartSpooler);
                 _http.Start();
+                panelUrl = string.Format("http://127.0.0.1:{0}", _http.ActivePort);
 
                 if (!noBrowser)
                 {

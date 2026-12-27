@@ -37,7 +37,7 @@ namespace ImpressoraIA
                 {
                     IPAddress ip = IPAddress.Parse(_host);
                     _listener = new TcpListener(ip, _port);
-                    _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                    _listener.ExclusiveAddressUse = true;
                     _listener.Start();
                     IsRunning = true;
                     LastError = null;
