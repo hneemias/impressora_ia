@@ -4,7 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Conversão de PDF para ESC/POS no Windows | Impressora IA</title>
-  <meta name="description" content="Converta arquivos PDF de relatórios e pedidos diretamente em comandos binários ESC/POS para impressoras Tanca, Elgin, Epson e Bematech." />
+  <meta name="description" content="Entenda a diferença entre impressão gráfica e envio RAW ESC/POS, como PDFs são convertidos em texto estruturado e a compatibilidade entre fabricantes." />
+  <link rel="canonical" href="https://hneemias.github.io/impressora_ia/conversao-pdf-para-esc-pos.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Conversão de PDF para ESC/POS no Windows | Impressora IA" />
+  <meta property="og:description" content="Converta PDFs em comandos binários ESC/POS RAW para impressoras térmicas Tanca, Elgin, Epson e Bematech." />
+  <meta property="og:url" content="https://hneemias.github.io/impressora_ia/conversao-pdf-para-esc-pos.html" />
+  <meta property="og:image" content="https://hneemias.github.io/impressora_ia/assets/ui_queue.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,20 +27,57 @@
   <main class="article-wrap">
     <div class="breadcrumb"><a href="index.html">&larr; Voltar para a página inicial</a></div>
     <h1>Conversão de PDF para ESC/POS</h1>
-    <p>Ao contrário da impressão gráfica comum (que envia imagens lentas para o spooler do Windows), a <strong>Impressora IA</strong> converte o PDF em texto estruturado e envia comandos <strong>ESC/POS RAW</strong> diretamente para a impressora térmica.</p>
+    <p>Ao imprimir um PDF comum diretamente pelo driver gráfico do Windows em uma impressora térmica, o sistema rasteriza a página inteira como uma imagem pesada. A <strong>Impressora IA</strong> segue o caminho oposto: converte o PDF em estrutura textual limpa e envia comandos <strong>ESC/POS RAW</strong> diretamente para o hardware.</p>
 
-    <h2>Vantagens do envio em ESC/POS RAW</h2>
+    <h2>O que é ESC/POS e qual a diferença entre impressão gráfica e RAW?</h2>
     <ul>
-      <li><strong>Velocidade máxima:</strong> a impressora imprime na velocidade nativa do hardware sem engasgos de renderização gráfica.</li>
-      <li><strong>Nitidez superior:</strong> fontes internas da impressora térmica sem serrilhado.</li>
-      <li><strong>Upload manual ou via spooler:</strong> além de capturar impressões do Windows, você pode arrastar qualquer PDF ou imagem direto para a fila do painel.</li>
-      <li><strong>Compatibilidade ampla:</strong> funciona com Tanca, Elgin, Epson, Bematech, Daruma, Sweda e qualquer térmica ESC/POS instalada no Windows.</li>
+      <li><strong>Impressão gráfica (driver comum):</strong> o Windows desenha cada letra como pixels. Em documentos A4 reduzidos, o resultado fica borrado, serrilhado e lento para imprimir.</li>
+      <li><strong>Impressão RAW em ESC/POS:</strong> ESC/POS é a linguagem padrão de comandos binários criada pela Epson e adotada pela maioria das impressoras térmicas (Tanca, Elgin, Bematech, Daruma, Sweda). Em modo <code>RAW</code> (via API nativa <code>winspool.drv</code> do Windows), o app envia bytes diretos de texto e controle — a impressora usa suas próprias fontes internas na velocidade máxima.</li>
+    </ul>
+
+    <h2>Por que texto estruturado é mais eficiente?</h2>
+    <p>Em vez de pedir à IA um texto solto, a <strong>Impressora IA</strong> usa um esquema JSON estruturado (<code>ReceiptDocument</code>). Isso separa título, metadados, itens tabulares, totais e rodapé. Assim, o renderizador ESC/POS aplica alinhamento exato direita/esquerda conforme o número de colunas configurado (32 ou 48) e gera comandos nativos como:</p>
+    <ul>
+      <li><code>ESC @</code> (<code>0x1B 0x40</code>): inicializa o buffer da impressora.</li>
+      <li><code>ESC t n</code>: seleciona a tabela de acentuação (<code>CP860</code>, <code>CP850</code> ou <code>CP1252</code>).</li>
+      <li><code>GS ! n</code> e <code>ESC E</code>: tamanho duplo e negrito para títulos e total geral.</li>
+      <li><code>GS ( k</code>: geração nativa de QR Code em alta definição.</li>
+      <li><code>GS V B 0</code>: corte parcial automático na guilhotina após o avanço configurado.</li>
+    </ul>
+
+    <h2>Limitações e diferenças entre fabricantes</h2>
+    <p>Embora a maioria das impressoras térmicas de 80mm e 58mm siga o padrão ESC/POS, existem pequenas variações entre marcas e firmwares:</p>
+    <ul>
+      <li><strong>Codepage de acentuação:</strong> alguns modelos antigos esperam <code>CP850</code> ou <code>CP1252</code> em vez de <code>CP860</code>, ou exigem modo sem acentos (<code>ascii_clean</code>). Tudo isso é selecionável no painel com um teste rápido.</li>
+      <li><strong>Guilhotina e QR Code:</strong> impressoras portáteis ou modelos básicos de 58mm sem guilhotina física simplesmente ignoram o comando de corte; alguns firmwares mais antigos podem não suportar <code>GS ( k</code> para QR Code nativo.</li>
     </ul>
 
     <div class="hero-cta" style="margin-top: 32px;">
       <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">Baixar Impressora IA</a>
       <a class="btn btn-outline btn-lg" href="index.html">Ver página principal</a>
     </div>
+
+    <section class="explore-box">
+      <h2>Continue explorando</h2>
+      <div class="explore-grid">
+        <a class="card guide-link" href="conversao-a4-para-bobina-termica.html">
+          <h3>Conversão de A4 para bobina térmica</h3>
+          <p>Comparativo 80mm vs 58mm e fixação de layout (Pin Template).</p>
+        </a>
+        <a class="card guide-link" href="impressora-virtual-para-erp.html">
+          <h3>Impressora virtual para ERP</h3>
+          <p>Como capturar impressões de sistemas legados sem alterar o ERP.</p>
+        </a>
+        <a class="card guide-link" href="impressao-de-relatorios-80mm.html">
+          <h3>Impressão de relatórios em 80mm</h3>
+          <p>Perfis prontos, acentuação PT-BR, QR Code e guilhotina.</p>
+        </a>
+        <a class="card guide-link" href="index.html#instalacao">
+          <h3>Requisitos e instalação</h3>
+          <p>Passo a passo para Windows 7, 10 e 11.</p>
+        </a>
+      </div>
+    </section>
   </main>
 </body>
 </html>

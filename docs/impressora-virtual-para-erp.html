@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Impressora Virtual para ERP no Windows | Impressora IA</title>
   <meta name="description" content="Adicione impressão térmica 80mm e 58mm a qualquer ERP legado ou fechado no Windows usando uma impressora virtual inteligente e gratuita." />
+  <link rel="canonical" href="https://hneemias.github.io/impressora_ia/impressora-virtual-para-erp.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Impressora Virtual para ERP no Windows | Impressora IA" />
+  <meta property="og:description" content="Adicione impressão térmica 80mm e 58mm a qualquer ERP legado ou fechado no Windows sem alterar o sistema." />
+  <meta property="og:url" content="https://hneemias.github.io/impressora_ia/impressora-virtual-para-erp.html" />
+  <meta property="og:image" content="https://hneemias.github.io/impressora_ia/assets/ui_queue.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,20 +27,50 @@
   <main class="article-wrap">
     <div class="breadcrumb"><a href="index.html">&larr; Voltar para a página inicial</a></div>
     <h1>Impressora virtual para ERP no Windows</h1>
-    <p>Muitos sistemas de gestão (ERPs, sistemas de igreja, oficinas e comércios) só oferecem saída de impressão em folha A4 e não possuem módulo de cupom térmico — ou cobram caro por personalizações. A <strong>Impressora IA</strong> funciona como uma ponte transparente entre o seu ERP e a impressora térmica.</p>
+    <p>Muitos sistemas de gestão (ERPs comerciais, sistemas de igrejas, oficinas mecânicas e consultórios) só oferecem saída de impressão em folha A4 e não possuem módulo de cupom térmico — ou cobram caro por personalizações. A <strong>Impressora IA</strong> funciona como uma ponte transparente entre o seu ERP e a impressora térmica física.</p>
 
-    <h2>Zero alteração no seu sistema atual</h2>
+    <h2>Por que não depende de integração com o seu ERP?</h2>
+    <p>Para o ERP, a <strong>Impressora IA</strong> é uma impressora comum instalada no Windows. O instalador configura automaticamente o driver nativo adequado para cada versão do sistema operacional, apontando para um servidor TCP local na porta <code>9100</code>:</p>
     <ul>
-      <li>Para o ERP, a <strong>Impressora IA</strong> aparece como uma impressora comum do Windows.</li>
-      <li>No Windows 10 e 11, utiliza o driver nativo <em>Microsoft Print To PDF</em> apontado para o spooler local.</li>
-      <li>No Windows 7 (32 e 64 bits), utiliza driver PostScript nativo com conversão automática embutida.</li>
-      <li>Você pode revisar o cupom na tela antes de imprimir ou ativar o modo automático para sair direto na térmica.</li>
+      <li><strong>Windows 10 e Windows 11:</strong> utiliza o driver nativo <em>Microsoft Print To PDF</em> apontado para a porta local <code>IAPrintPort_9100</code>. Quando o ERP imprime, o Windows entrega o PDF direto para o aplicativo.</li>
+      <li><strong>Windows 7 SP1 (32 e 64-bit):</strong> como o Windows 7 não possui <em>Microsoft Print To PDF</em> nativo, o instalador configura um driver PostScript padrão do Windows (<code>ntprint.inf</code>) e o aplicativo converte o PostScript em PDF automaticamente usando o Ghostscript 32-bit embutido.</li>
     </ul>
+
+    <h2>Revisão manual ou impressão automática</h2>
+    <p>No painel web da <strong>Impressora IA</strong>, você escolhe como prefere operar no balcão:</p>
+    <ul>
+      <li><strong>Revisar antes:</strong> o cupom aparece na fila em tempo real para você conferir o preview antes de clicar em <em>Imprimir na Térmica</em>.</li>
+      <li><strong>Impressão automática:</strong> assim que o ERP envia o relatório e a IA finaliza a formatação, os comandos ESC/POS são disparados imediatamente para a impressora térmica configurada.</li>
+    </ul>
+
+    <img class="article-img" src="assets/ui_queue.png" alt="Painel Fila e Preview em tempo real da Impressora IA" loading="lazy" />
 
     <div class="hero-cta" style="margin-top: 32px;">
       <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">Baixar para Windows 7/10/11</a>
       <a class="btn btn-outline btn-lg" href="index.html">Ver página principal</a>
     </div>
+
+    <section class="explore-box">
+      <h2>Continue explorando</h2>
+      <div class="explore-grid">
+        <a class="card guide-link" href="conversao-a4-para-bobina-termica.html">
+          <h3>Conversão de A4 para bobina térmica</h3>
+          <p>Comparativo 80mm vs 58mm e fixação de layout (Pin Template).</p>
+        </a>
+        <a class="card guide-link" href="impressao-de-relatorios-80mm.html">
+          <h3>Impressão de relatórios em 80mm</h3>
+          <p>Perfis prontos, acentuação PT-BR, QR Code e guilhotina.</p>
+        </a>
+        <a class="card guide-link" href="conversao-pdf-para-esc-pos.html">
+          <h3>Conversão de PDF para ESC/POS</h3>
+          <p>Diferença entre impressão gráfica e envio RAW em ESC/POS.</p>
+        </a>
+        <a class="card guide-link" href="index.html#privacidade">
+          <h3>Privacidade e uso da API</h3>
+          <p>Entenda o fluxo de dados e armazenamento local no Windows.</p>
+        </a>
+      </div>
+    </section>
   </main>
 </body>
 </html>

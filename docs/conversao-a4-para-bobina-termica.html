@@ -4,7 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Conversão de A4 para Bobina Térmica 80mm e 58mm | Impressora IA</title>
-  <meta name="description" content="Aprenda como converter relatórios A4 em cupons para bobina térmica de 80mm e 58mm mantendo todos os valores e legibilidade com a Impressora IA." />
+  <meta name="description" content="Aprenda como converter relatórios A4 em cupons para bobina térmica de 80mm e 58mm preservando os valores com validação numérica e consistência de layout." />
+  <link rel="canonical" href="https://hneemias.github.io/impressora_ia/conversao-a4-para-bobina-termica.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Conversão de A4 para Bobina Térmica 80mm e 58mm | Impressora IA" />
+  <meta property="og:description" content="Aprenda como converter relatórios A4 em cupons para bobina térmica de 80mm e 58mm preservando os valores e a legibilidade." />
+  <meta property="og:url" content="https://hneemias.github.io/impressora_ia/conversao-a4-para-bobina-termica.html" />
+  <meta property="og:image" content="https://hneemias.github.io/impressora_ia/assets/ui_queue.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,23 +27,74 @@
   <main class="article-wrap">
     <div class="breadcrumb"><a href="index.html">&larr; Voltar para a página inicial</a></div>
     <h1>Conversão de A4 para bobina térmica (80mm e 58mm)</h1>
-    <p>Imprimir um documento desenhado para folha A4 diretamente em uma bobina de 80mm ou 58mm normalmente resulta em texto minúsculo, colunas cortadas e papel desperdiçado. A <strong>Impressora IA</strong> resolve esse problema interpretando o conteúdo do relatório e reconstruindo o layout especificamente para papel estreito.</p>
+    <p>Imprimir um documento desenhado para folha A4 diretamente em uma bobina de 80mm ou 58mm normalmente resulta em texto minúsculo, colunas cortadas e papel desperdiçado. A <strong>Impressora IA</strong> resolve esse problema interpretando a estrutura do relatório e reconstruindo o layout especificamente para papel estreito.</p>
 
     <h2>Por que redimensionar o A4 não funciona?</h2>
-    <p>Uma folha A4 tem 210mm de largura, enquanto uma bobina térmica tem 80mm (cerca de 48 colunas de texto) ou 58mm (32 colunas). Apenas encolher a imagem do A4 torna preços, códigos e datas ilegíveis no balcão.</p>
+    <p>Uma folha A4 tem 210mm de largura, enquanto uma bobina térmica tem <strong>80mm</strong> (cerca de 48 caracteres por linha) ou <strong>58mm</strong> (32 caracteres por linha). Encolher a imagem do A4 reduz a fonte em quase 3 vezes, tornando preços, CNPJs e datas ilegíveis no balcão.</p>
 
-    <h2>Como a Impressora IA converte para bobina térmica</h2>
+    <h2>Comparativo prático: 80mm (48 col) vs 58mm (32 col)</h2>
+    <p>Ao ajustar a largura do papel nas configurações, o renderizador adapta automaticamente a quebra de texto, o alinhamento direita/esquerda e os separadores:</p>
+    <div class="compare-2col">
+      <div class="card">
+        <div class="example-label label-thermal">Bobina 80mm (48 colunas)</div>
+        <pre class="receipt-preview">         PEDIDO DE VENDA #4821
+========================================
+Cliente:                    Joao Silva
+Pagamento:                         PIX
+----------------------------------------
+01 Cabo USB-C Reforcado
+   2 x 25,00                     50,00
+========================================
+TOTAL GERAL                   R$ 50,00</pre>
+      </div>
+      <div class="card">
+        <div class="example-label label-thermal">Bobina 58mm (32 colunas)</div>
+        <pre class="receipt-preview">      PEDIDO DE VENDA #4821
+================================
+Cliente:              Joao Silva
+Pagamento:                   PIX
+--------------------------------
+01 Cabo USB-C Reforcado
+   2 x 25,00               50,00
+================================
+TOTAL GERAL             R$ 50,00</pre>
+      </div>
+    </div>
+
+    <h2>Como garantir consistência: Fixação de Molde (Pin Template)</h2>
+    <p>Quem imprime recibos, pedidos ou ordens de serviço todos os dias precisa que todos os cupons saiam com exatamente a mesma estrutura. Na <strong>Impressora IA</strong>, você tem duas formas de travar o layout:</p>
     <ul>
-      <li>Extrai título, cliente, data, itens, quantidades, preços unitários e total geral.</li>
-      <li>Remove cabeçalhos repetitivos de página A4, bordas gráficas e campos vazios.</li>
-      <li>Permite fixar um layout aprovado (<em>Pin Template</em>) para que todas as futuras impressões do mesmo tipo sigam exatamente o mesmo padrão.</li>
-      <li>Valida automaticamente se a soma dos itens bate com o total declarado antes da impressão.</li>
+      <li><strong>Fixar Molde (Pin Template):</strong> após aprovar um cupom na fila, clique para fixá-lo como modelo oficial do perfil. Nas próximas impressões, a IA recebe um contrato rígido obrigando a manter os mesmos rótulos, ordem de campos e seções — mudando apenas os dados do novo documento.</li>
+      <li><strong>Criador de Layout com IA:</strong> envie um PDF ou foto de exemplo do seu relatório A4 e descreva o que deseja (ex.: <em>"remover a 2ª via duplicada e deixar linha de assinatura no final"</em>). A IA cria um perfil reutilizável já com molde fixado.</li>
+      <li><strong>Validação numérica automática:</strong> o sistema soma os subtotais dos itens e compara com o total destacado, exibindo um aviso caso encontre divergência antes da impressão.</li>
     </ul>
 
     <div class="hero-cta" style="margin-top: 32px;">
       <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">Baixar Impressora IA</a>
       <a class="btn btn-outline btn-lg" href="index.html">Ver página principal</a>
     </div>
+
+    <section class="explore-box">
+      <h2>Continue explorando</h2>
+      <div class="explore-grid">
+        <a class="card guide-link" href="impressora-virtual-para-erp.html">
+          <h3>Impressora virtual para ERP</h3>
+          <p>Como capturar impressões de sistemas legados sem alterar o ERP.</p>
+        </a>
+        <a class="card guide-link" href="impressao-de-relatorios-80mm.html">
+          <h3>Impressão de relatórios em 80mm</h3>
+          <p>Perfis prontos, acentuação PT-BR, QR Code e guilhotina.</p>
+        </a>
+        <a class="card guide-link" href="conversao-pdf-para-esc-pos.html">
+          <h3>Conversão de PDF para ESC/POS</h3>
+          <p>Diferença entre impressão gráfica e envio RAW em ESC/POS.</p>
+        </a>
+        <a class="card guide-link" href="index.html#privacidade">
+          <h3>Privacidade e uso da API</h3>
+          <p>Entenda o fluxo de dados e armazenamento local no Windows.</p>
+        </a>
+      </div>
+    </section>
   </main>
 </body>
 </html>

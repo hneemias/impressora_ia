@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Impressão de Relatórios em 80mm com ESC/POS | Impressora IA</title>
   <meta name="description" content="Saiba como imprimir relatórios, pedidos, ordens de serviço e recibos em bobina térmica de 80mm com acentuação PT-BR, QR Code e guilhotina." />
+  <link rel="canonical" href="https://hneemias.github.io/impressora_ia/impressao-de-relatorios-80mm.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Impressão de Relatórios em 80mm com ESC/POS | Impressora IA" />
+  <meta property="og:description" content="Imprima relatórios, pedidos, ordens de serviço e recibos em bobina térmica 80mm com acentuação PT-BR, QR Code e guilhotina." />
+  <meta property="og:url" content="https://hneemias.github.io/impressora_ia/impressao-de-relatorios-80mm.html" />
+  <meta property="og:image" content="https://hneemias.github.io/impressora_ia/assets/cena4_cupom_termico.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,20 +27,50 @@
   <main class="article-wrap">
     <div class="breadcrumb"><a href="index.html">&larr; Voltar para a página inicial</a></div>
     <h1>Impressão de relatórios em 80mm</h1>
-    <p>As bobinas de 80mm (padrão 48 caracteres por linha) oferecem ótimo equilíbrio entre compactação e legibilidade para pedidos, ordens de serviço, fechamentos de caixa e recibos.</p>
+    <p>As bobinas térmicas de <strong>80mm</strong> (padrão 48 caracteres por linha) oferecem o melhor equilíbrio entre economia de papel e clareza para pedidos de venda, ordens de serviço, fechamentos de caixa e recibos.</p>
+
+    <h2>Perfis prontos para cada tipo de documento</h2>
+    <p>A Impressora IA já vem com perfis pré-configurados que você pode editar ou duplicar:</p>
+    <ul>
+      <li><strong>Cupom / Pedido Padrão (80mm):</strong> destaca empresa, cliente, lista de itens com quantidades e subtotais, descontos e total geral.</li>
+      <li><strong>Ordem de Serviço / Comanda:</strong> foca no número da OS, cliente, equipamento/serviço, observações técnicas e linha de assinatura no rodapé.</li>
+      <li><strong>Relatório Gerencial Compacto:</strong> transforma fechamentos de caixa e relatórios extensos em resumo por seções e totalizadores.</li>
+      <li><strong>Conversão Fiel (Sem Omitir Dados):</strong> reorganiza todo o conteúdo do A4 para a bobina sem omitir códigos ou observações, eliminando apenas quebras de coluna e bordas A4.</li>
+    </ul>
 
     <h2>Recursos nativos para bobina 80mm</h2>
     <ul>
-      <li><strong>Acentuação correta em Português:</strong> suporte a codepages <code>CP860</code>, <code>CP850</code>, <code>CP1252</code> e modo ASCII limpo.</li>
+      <li><strong>Acentuação correta em Português:</strong> suporte às tabelas de caracteres <code>CP860</code> (padrão Tanca, Elgin, Epson e Bematech no Brasil), <code>CP850</code>, <code>CP1252</code> e modo ASCII limpo.</li>
       <li><strong>Formatação térmica real:</strong> títulos em altura dupla e negrito, alinhamento de valores à direita e separadores visuais limpos.</li>
-      <li><strong>QR Code nativo e guilhotina:</strong> comando <code>GS ( k</code> para QR Code nítido, avanço configurável e corte automático parcial.</li>
-      <li><strong>Perfis por tipo de documento:</strong> Cupom Padrão, Ordem de Serviço, Relatório Gerencial e Conversão Fiel, além de criador automático de perfis com IA.</li>
+      <li><strong>QR Code nativo, corte e gaveta:</strong> comando <code>GS ( k</code> para QR Code nítido (quando há chave Pix/URL no documento), avanço de linhas configurável, corte parcial na guilhotina e pulso opcional para abertura de gaveta de dinheiro.</li>
     </ul>
 
     <div class="hero-cta" style="margin-top: 32px;">
       <a class="btn btn-primary btn-lg" href="https://github.com/hneemias/impressora_ia/releases/latest" target="_blank" rel="noopener">Baixar Instalador Grátis</a>
       <a class="btn btn-outline btn-lg" href="index.html">Ver página principal</a>
     </div>
+
+    <section class="explore-box">
+      <h2>Continue explorando</h2>
+      <div class="explore-grid">
+        <a class="card guide-link" href="conversao-a4-para-bobina-termica.html">
+          <h3>Conversão de A4 para bobina térmica</h3>
+          <p>Comparativo 80mm vs 58mm e fixação de layout (Pin Template).</p>
+        </a>
+        <a class="card guide-link" href="impressora-virtual-para-erp.html">
+          <h3>Impressora virtual para ERP</h3>
+          <p>Como capturar impressões de sistemas legados sem alterar o ERP.</p>
+        </a>
+        <a class="card guide-link" href="conversao-pdf-para-esc-pos.html">
+          <h3>Conversão de PDF para ESC/POS</h3>
+          <p>Diferença entre impressão gráfica e envio RAW em ESC/POS.</p>
+        </a>
+        <a class="card guide-link" href="index.html#impressoras">
+          <h3>Impressoras compatíveis</h3>
+          <p>Veja os modelos Tanca, Elgin, Epson, Bematech e mais.</p>
+        </a>
+      </div>
+    </section>
   </main>
 </body>
 </html>
