@@ -97,7 +97,7 @@
   function applyTheme(theme) {
     const resolved = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", resolved);
-    try { localStorage.setItem("impressora_ia_theme", resolved); } catch (_e) {}
+    try { localStorage.setItem("impressora_ia_theme", resolved); } catch (_e) { }
     const moon = btnThemeToggle.querySelector(".icon-moon");
     const sun = btnThemeToggle.querySelector(".icon-sun");
     if (moon && sun) {
@@ -260,7 +260,7 @@
     const pillSpooler = document.getElementById("pill-spooler");
     pillSpooler.className = `status-row pill ${s.spooler.running ? "ok" : "err"}`;
     document.getElementById("pill-spooler-text").textContent = s.spooler.running
-      ? `Spooler :${s.spooler.port} ativo`
+      ? `Spooler: ${s.spooler.port} ativo`
       : `Spooler parado`;
 
     const pillVirtual = document.getElementById("pill-virtual");
@@ -1190,7 +1190,7 @@
   // ---------- Sobre & Apoiar (Créditos e Pix) ----------
   const AUTHOR_EMAIL = "hneemias.barbosa@gmail.com";
   const PIX_BRCODE =
-    "00020126480014br.gov.bcb.pix0126hneemias.barbosa@gmail.com5204000053039865802BR5922HNEEMIAS SOUZA BARBOSA6005EDEIA62160512IMPRESSORAIA63041502";
+    "00020126480014br.gov.bcb.pix0126hneemias.barbosa@gmail.com5204000053039865802BR5922HNEEMIAS SOUZA BARBOSA6005EDEIA62070503***6304D655";
 
   async function copyToClipboard(value, successMsg) {
     try {
@@ -1309,7 +1309,7 @@
       await Promise.all([loadPrinters(), loadConfig(), loadStatus(), loadJobs()]);
       renderPrinterSelect();
       if (state.config && state.config.gemini_api_key) {
-        fetchGeminiModels(state.config.gemini_api_key, { silent: true }).catch(() => {});
+        fetchGeminiModels(state.config.gemini_api_key, { silent: true }).catch(() => { });
       }
       connectSSE();
     } catch (err) {

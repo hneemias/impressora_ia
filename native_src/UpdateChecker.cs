@@ -23,7 +23,7 @@ namespace ImpressoraIA
 
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.0.0";
+        public const string CurrentVersion = "1.1.0";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/hneemias/impressora_ia/releases/latest";
 
         private static UpdateToastForm _activeToast;
