@@ -238,6 +238,18 @@ namespace ImpressoraIA
             WriteJson(stream, statusCode, new Dictionary<string, object> { { "detail", detail } });
         }
 
+        private static void WriteFriendlyError(NetworkStream stream, int statusCode, Exception ex, string context, string printerName)
+        {
+            FriendlyError fe = ErrorFormatter.ClassifyError(ex, context, printerName);
+            WriteJson(stream, statusCode, fe.ToDictionary());
+        }
+
+        private static void WriteFriendlyMessage(NetworkStream stream, int statusCode, string message, string context, string printerName)
+        {
+            FriendlyError fe = ErrorFormatter.ClassifyMessage(message, context, printerName);
+            WriteJson(stream, statusCode, fe.ToDictionary());
+        }
+
         private void RouteRequest(NetworkStream stream, string method, string path, Dictionary<string, string> headers, byte[] body)
         {
             try
@@ -353,27 +365,41 @@ namespace ImpressoraIA
                 // Test Gemini
                 if (method == "POST" && path == "/api/test-gemini")
                 {
-                    var req = JsonHelper.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body)) ?? new Dictionary<string, object>();
-                    string key = req.ContainsKey("api_key") ? Convert.ToString(req["api_key"]) : "";
-                    string model = req.ContainsKey("model") ? Convert.ToString(req["model"]) : GeminiClient.DefaultModel;
-                    WriteJson(stream, 200, GeminiClient.TestConnection(key, model));
+                    try
+                    {
+                        var req = JsonHelper.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body)) ?? new Dictionary<string, object>();
+                        string key = req.ContainsKey("api_key") ? Convert.ToString(req["api_key"]) : "";
+                        string model = req.ContainsKey("model") ? Convert.ToString(req["model"]) : GeminiClient.DefaultModel;
+                        WriteJson(stream, 200, GeminiClient.TestConnection(key, model));
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteFriendlyError(stream, 400, ex, "gemini", "");
+                    }
                     return;
                 }
 
                 // List available Gemini models for this API key
                 if (method == "POST" && path == "/api/gemini-models")
                 {
-                    var req = body.Length > 0 ? JsonHelper.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body)) : null;
-                    var cfg = ConfigStore.Load();
-                    string key = (req != null && req.ContainsKey("api_key") && req["api_key"] != null && !string.IsNullOrWhiteSpace(Convert.ToString(req["api_key"])))
-                        ? Convert.ToString(req["api_key"]).Trim()
-                        : cfg.gemini_api_key;
-                    var models = GeminiClient.ListAvailableModels(key);
-                    WriteJson(stream, 200, new Dictionary<string, object>
+                    try
                     {
-                        { "ok", true },
-                        { "models", models }
-                    });
+                        var req = body.Length > 0 ? JsonHelper.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body)) : null;
+                        var cfg = ConfigStore.Load();
+                        string key = (req != null && req.ContainsKey("api_key") && req["api_key"] != null && !string.IsNullOrWhiteSpace(Convert.ToString(req["api_key"])))
+                            ? Convert.ToString(req["api_key"]).Trim()
+                            : cfg.gemini_api_key;
+                        var models = GeminiClient.ListAvailableModels(key);
+                        WriteJson(stream, 200, new Dictionary<string, object>
+                        {
+                            { "ok", true },
+                            { "models", models }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteFriendlyError(stream, 400, ex, "gemini", "");
+                    }
                     return;
                 }
 
@@ -385,18 +411,25 @@ namespace ImpressoraIA
                     string target = req.ContainsKey("target_printer") && req["target_printer"] != null
                         ? Convert.ToString(req["target_printer"]).Trim()
                         : cfg.target_printer;
-                    if (string.IsNullOrWhiteSpace(target)) { WriteError(stream, 400, "Selecione uma impressora térmica real antes de testar."); return; }
+                    if (string.IsNullOrWhiteSpace(target)) { WriteFriendlyMessage(stream, 400, "Selecione uma impressora térmica real antes de testar.", "printer", ""); return; }
 
-                    var receipt = ThermalRenderer.BuildTestReceipt(target, cfg.paper_width_mm, cfg.chars_per_line);
-                    byte[] raw = ThermalRenderer.RenderEscPos(receipt, cfg);
-                    PrinterManager.SendRawToPrinter(target, raw, "Impressora IA - Teste");
-                    WriteJson(stream, 200, new Dictionary<string, object>
+                    try
                     {
-                        { "ok", true },
-                        { "printer", target },
-                        { "bytes_sent", raw.Length },
-                        { "preview_text", ThermalRenderer.RenderPreviewText(receipt, cfg.chars_per_line) }
-                    });
+                        var receipt = ThermalRenderer.BuildTestReceipt(target, cfg.paper_width_mm, cfg.chars_per_line);
+                        byte[] raw = ThermalRenderer.RenderEscPos(receipt, cfg);
+                        PrinterManager.SendRawToPrinter(target, raw, "Impressora IA - Teste");
+                        WriteJson(stream, 200, new Dictionary<string, object>
+                        {
+                            { "ok", true },
+                            { "printer", target },
+                            { "bytes_sent", raw.Length },
+                            { "preview_text", ThermalRenderer.RenderPreviewText(receipt, cfg.chars_per_line) }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteFriendlyError(stream, 500, ex, "printer", target);
+                    }
                     return;
                 }
 
@@ -477,20 +510,28 @@ namespace ImpressoraIA
 
                     string userGoal = GetFormField(parts, "user_goal") ?? "";
                     var cfg = ConfigStore.Load();
-                    int durationMs;
-                    List<string> warnings;
-                    var draft = GeminiClient.GenerateProfileFromDocument(finalBytes, mime, cfg, userGoal, out durationMs, out warnings);
-                    string preview = ThermalRenderer.RenderPreviewText(draft.reference_example, cfg.chars_per_line);
-
-                    WriteJson(stream, 200, new Dictionary<string, object>
+                    try
                     {
-                        { "ok", true },
-                        { "draft", draft },
-                        { "preview_text", preview },
-                        { "duration_ms", durationMs },
-                        { "warnings", warnings },
-                        { "filename", string.IsNullOrWhiteSpace(filePart.FileName) ? "modelo" : filePart.FileName }
-                    });
+                        int durationMs;
+                        List<string> warnings;
+                        var draft = GeminiClient.GenerateProfileFromDocument(finalBytes, mime, cfg, userGoal, out durationMs, out warnings);
+                        string preview = ThermalRenderer.RenderPreviewText(draft.reference_example, cfg.chars_per_line);
+
+                        WriteJson(stream, 200, new Dictionary<string, object>
+                        {
+                            { "ok", true },
+                            { "draft", draft },
+                            { "preview_text", preview },
+                            { "duration_ms", durationMs },
+                            { "warnings", warnings },
+                            { "filename", string.IsNullOrWhiteSpace(filePart.FileName) ? "modelo" : filePart.FileName }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error("Falha ao gerar perfil via Gemini: " + ex.Message);
+                        WriteFriendlyError(stream, 500, ex, "gemini", "");
+                    }
                     return;
                 }
 
@@ -543,23 +584,31 @@ namespace ImpressoraIA
                     }
 
                     var cfg = ConfigStore.Load();
-                    int durationMs;
-                    List<string> warnings;
-                    var refined = GeminiClient.RefineProfileDraft(currentDraft, feedback, history, cfg, finalBytes, mime, out durationMs, out warnings);
-                    string preview = ThermalRenderer.RenderPreviewText(refined.reference_example, cfg.chars_per_line);
-                    string changeSummary = !string.IsNullOrWhiteSpace(refined.reference_example.ai_notes)
-                        ? refined.reference_example.ai_notes.Trim()
-                        : "Ajuste aplicado ao layout e às instruções.";
-
-                    WriteJson(stream, 200, new Dictionary<string, object>
+                    try
                     {
-                        { "ok", true },
-                        { "draft", refined },
-                        { "preview_text", preview },
-                        { "duration_ms", durationMs },
-                        { "warnings", warnings },
-                        { "change_summary", changeSummary }
-                    });
+                        int durationMs;
+                        List<string> warnings;
+                        var refined = GeminiClient.RefineProfileDraft(currentDraft, feedback, history, cfg, finalBytes, mime, out durationMs, out warnings);
+                        string preview = ThermalRenderer.RenderPreviewText(refined.reference_example, cfg.chars_per_line);
+                        string changeSummary = !string.IsNullOrWhiteSpace(refined.reference_example.ai_notes)
+                            ? refined.reference_example.ai_notes.Trim()
+                            : "Ajuste aplicado ao layout e às instruções.";
+
+                        WriteJson(stream, 200, new Dictionary<string, object>
+                        {
+                            { "ok", true },
+                            { "draft", refined },
+                            { "preview_text", preview },
+                            { "duration_ms", durationMs },
+                            { "warnings", warnings },
+                            { "change_summary", changeSummary }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error("Falha ao refinar perfil via Gemini: " + ex.Message);
+                        WriteFriendlyError(stream, 500, ex, "gemini", "");
+                    }
                     return;
                 }
 
@@ -644,17 +693,24 @@ namespace ImpressoraIA
                         : cfg.target_printer;
                     if (string.IsNullOrWhiteSpace(target))
                     {
-                        WriteError(stream, 400, "Selecione uma impressora térmica nas Configurações antes de imprimir.");
+                        WriteFriendlyMessage(stream, 400, "Selecione uma impressora térmica nas Configurações antes de imprimir.", "printer", "");
                         return;
                     }
-                    byte[] raw = ThermalRenderer.RenderEscPos(receipt, cfg);
-                    PrinterManager.SendRawToPrinter(target, raw, "Impressora IA - Teste Layout");
-                    WriteJson(stream, 200, new Dictionary<string, object>
+                    try
                     {
-                        { "ok", true },
-                        { "printer", target },
-                        { "bytes_sent", raw.Length }
-                    });
+                        byte[] raw = ThermalRenderer.RenderEscPos(receipt, cfg);
+                        PrinterManager.SendRawToPrinter(target, raw, "Impressora IA - Teste Layout");
+                        WriteJson(stream, 200, new Dictionary<string, object>
+                        {
+                            { "ok", true },
+                            { "printer", target },
+                            { "bytes_sent", raw.Length }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteFriendlyError(stream, 500, ex, "printer", target);
+                    }
                     return;
                 }
 
@@ -690,7 +746,20 @@ namespace ImpressoraIA
                         var req = body.Length > 0 ? JsonHelper.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body)) : null;
                         string target = (req != null && req.ContainsKey("target_printer") && req["target_printer"] != null)
                             ? Convert.ToString(req["target_printer"]) : null;
-                        WriteJson(stream, 200, _jobs.PrintJobNow(jobId, target));
+                        try
+                        {
+                            WriteJson(stream, 200, _jobs.PrintJobNow(jobId, target));
+                        }
+                        catch (KeyNotFoundException ex)
+                        {
+                            WriteError(stream, 404, ex.Message);
+                        }
+                        catch (Exception ex)
+                        {
+                            var cfg = ConfigStore.Load();
+                            string pName = string.IsNullOrWhiteSpace(target) ? cfg.target_printer : target;
+                            WriteFriendlyError(stream, 500, ex, "printer", pName);
+                        }
                         return;
                     }
                     if (method == "POST" && action == "reprocess")
@@ -698,7 +767,22 @@ namespace ImpressoraIA
                         var req = body.Length > 0 ? JsonHelper.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body)) : null;
                         string pid = (req != null && req.ContainsKey("profile_id") && req["profile_id"] != null) ? Convert.ToString(req["profile_id"]) : null;
                         string cust = (req != null && req.ContainsKey("custom_instructions") && req["custom_instructions"] != null) ? Convert.ToString(req["custom_instructions"]) : null;
-                        WriteJson(stream, 200, _jobs.ReprocessJob(jobId, pid, cust));
+                        try
+                        {
+                            WriteJson(stream, 200, _jobs.ReprocessJob(jobId, pid, cust));
+                        }
+                        catch (KeyNotFoundException ex)
+                        {
+                            WriteError(stream, 404, ex.Message);
+                        }
+                        catch (FileNotFoundException ex)
+                        {
+                            WriteError(stream, 404, ex.Message);
+                        }
+                        catch (Exception ex)
+                        {
+                            WriteFriendlyError(stream, 500, ex, "gemini", "");
+                        }
                         return;
                     }
                     if (method == "POST" && action == "pin-template")

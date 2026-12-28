@@ -9,8 +9,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -22,6 +22,7 @@ from app.ai_processor import (
     test_gemini_connection,
 )
 from app.config import load_config, save_config
+from app.error_formatter import FriendlyError, classify_error
 from app.job_manager import JobManager
 from app.printer_manager import (
     get_virtual_printer_status,
@@ -75,7 +76,19 @@ async def lifespan(_app: FastAPI):
         await spooler_server.stop()
 
 
-app = FastAPI(title="Impressora IA", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Impressora IA", version="1.4.0", lifespan=lifespan)
+
+
+class FriendlyAPIError(Exception):
+    def __init__(self, friendly: FriendlyError, status_code: int = 500) -> None:
+        super().__init__(friendly.message)
+        self.friendly = friendly
+        self.status_code = status_code
+
+
+@app.exception_handler(FriendlyAPIError)
+async def _friendly_api_error_handler(_request: Request, exc: FriendlyAPIError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content=exc.friendly.to_dict())
 
 
 class TestGeminiRequest(BaseModel):
@@ -203,7 +216,7 @@ async def api_test_gemini(payload: TestGeminiRequest) -> dict[str, Any]:
     try:
         return await asyncio.to_thread(test_gemini_connection, payload.api_key, payload.model)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise FriendlyAPIError(classify_error(exc, context="gemini"), status_code=400) from exc
 
 
 @app.post("/api/gemini-models")
@@ -214,7 +227,7 @@ async def api_list_gemini_models(payload: ListGeminiModelsRequest) -> dict[str, 
         models = await asyncio.to_thread(list_available_gemini_models, key)
         return {"ok": True, "models": models}
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise FriendlyAPIError(classify_error(exc, context="gemini"), status_code=400) from exc
 
 
 @app.post("/api/test-print")
@@ -222,7 +235,10 @@ async def api_test_print(payload: TestPrintRequest) -> dict[str, Any]:
     cfg = load_config()
     printer_name = (payload.target_printer or cfg.target_printer).strip()
     if not printer_name:
-        raise HTTPException(status_code=400, detail="Selecione uma impressora térmica real antes de testar.")
+        raise FriendlyAPIError(
+            classify_error("Selecione uma impressora térmica real antes de testar.", context="printer"),
+            status_code=400,
+        )
 
     receipt = build_test_receipt(printer_name, cfg.paper_width_mm, cfg.chars_per_line)
     escpos_data = render_escpos(receipt, cfg)
@@ -235,7 +251,10 @@ async def api_test_print(payload: TestPrintRequest) -> dict[str, Any]:
             "preview_text": render_preview_text(receipt, cfg.chars_per_line),
         }
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Falha ao imprimir em '{printer_name}': {exc}") from exc
+        raise FriendlyAPIError(
+            classify_error(exc, context="printer", printer_name=printer_name),
+            status_code=500,
+        ) from exc
 
 
 @app.get("/api/jobs")
@@ -284,9 +303,17 @@ async def api_print_job(job_id: str, payload: PrintJobRequest) -> dict[str, Any]
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise FriendlyAPIError(
+            classify_error(exc, context="printer", printer_name=payload.target_printer or ""),
+            status_code=400,
+        ) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        cfg = load_config()
+        printer_name = (payload.target_printer or cfg.target_printer).strip()
+        raise FriendlyAPIError(
+            classify_error(exc, context="printer", printer_name=printer_name),
+            status_code=500,
+        ) from exc
 
 
 @app.post("/api/jobs/{job_id}/reprocess")
@@ -303,7 +330,7 @@ async def api_reprocess_job(job_id: str, payload: ReprocessJobRequest) -> dict[s
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise FriendlyAPIError(classify_error(exc, context="gemini"), status_code=500) from exc
 
 
 @app.post("/api/jobs/{job_id}/pin-template")
@@ -391,10 +418,10 @@ async def api_generate_profile_from_file(
             user_goal,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise FriendlyAPIError(classify_error(exc, context="gemini"), status_code=400) from exc
     except Exception as exc:
         logger.exception("Falha ao gerar layout/perfil via Gemini")
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise FriendlyAPIError(classify_error(exc, context="gemini"), status_code=500) from exc
 
     preview_text = render_preview_text(draft.reference_example, cfg.chars_per_line)
     return {
@@ -454,10 +481,10 @@ async def api_refine_profile_draft(
             mime_type,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise FriendlyAPIError(classify_error(exc, context="gemini"), status_code=400) from exc
     except Exception as exc:
         logger.exception("Falha ao refinar layout/perfil via Gemini")
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise FriendlyAPIError(classify_error(exc, context="gemini"), status_code=500) from exc
 
     preview_text = render_preview_text(refined.reference_example, cfg.chars_per_line)
     change_summary = (refined.reference_example.ai_notes or "").strip() or "Ajuste aplicado ao layout e às instruções."
@@ -519,7 +546,10 @@ async def api_print_draft(payload: PrintDraftRequest) -> dict[str, Any]:
     cfg = load_config()
     printer_name = (payload.target_printer or cfg.target_printer).strip()
     if not printer_name:
-        raise HTTPException(status_code=400, detail="Selecione uma impressora térmica nas Configurações antes de imprimir.")
+        raise FriendlyAPIError(
+            classify_error("Selecione uma impressora térmica nas Configurações antes de imprimir.", context="printer"),
+            status_code=400,
+        )
 
     escpos_data = render_escpos(payload.receipt, cfg)
     try:
@@ -531,7 +561,10 @@ async def api_print_draft(payload: PrintDraftRequest) -> dict[str, Any]:
         )
         return {"ok": True, "printer": printer_name, "bytes_sent": len(escpos_data)}
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Falha ao imprimir em '{printer_name}': {exc}") from exc
+        raise FriendlyAPIError(
+            classify_error(exc, context="printer", printer_name=printer_name),
+            status_code=500,
+        ) from exc
 
 
 @app.get("/api/jobs/{job_id}/original")

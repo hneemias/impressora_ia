@@ -7,10 +7,11 @@ import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, Callable, Literal, Optional
 
 from app.ai_processor import process_document_with_gemini
 from app.config import JOBS_DIR, ensure_directories, get_profile, load_config
+from app.error_formatter import FriendlyError, classify_error
 from app.printer_manager import send_raw_to_printer
 from app.schemas import AppConfig, PrintJob
 from app.thermal_renderer import render_escpos, render_preview_text
@@ -21,11 +22,42 @@ logger = logging.getLogger(__name__)
 class JobManager:
     """Gerencia historico, processamento via Gemini e despacho para impressora real."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_job_error: Optional[Callable[[PrintJob], None]] = None) -> None:
         ensure_directories()
         self._jobs: dict[str, PrintJob] = {}
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+        self.on_job_error: Optional[Callable[[PrintJob], None]] = on_job_error
         self._load_existing_jobs()
+
+    @staticmethod
+    def _clear_job_error(job: PrintJob) -> None:
+        job.error_code = None
+        job.error_title = None
+        job.error_message = None
+        job.error_hint = None
+        job.error_technical = None
+
+    def _record_job_error(
+        self,
+        job: PrintJob,
+        exc: Exception,
+        context: str = "gemini",
+        printer_name: str = "",
+    ) -> FriendlyError:
+        fe = classify_error(exc, context=context, printer_name=printer_name)
+        job.status = "error"
+        job.error_code = fe.code
+        job.error_title = fe.title
+        job.error_message = fe.message
+        job.error_hint = fe.hint
+        job.error_technical = fe.technical
+        self._save_job(job)
+        if self.on_job_error is not None:
+            try:
+                self.on_job_error(job)
+            except Exception:
+                logger.exception("Falha ao disparar notificacao de erro para job %s", job.id)
+        return fe
 
     def _job_dir(self, job_id: str) -> Path:
         return JOBS_DIR / job_id
@@ -160,7 +192,7 @@ class JobManager:
         profile = get_profile(cfg, profile_id or job.profile_id)
 
         job.status = "processing"
-        job.error_message = None
+        self._clear_job_error(job)
         job.warnings = []
         job.profile_id = profile.id
         job.profile_name = profile.name
@@ -202,23 +234,26 @@ class JobManager:
             job.duration_ms = duration_ms
             job.warnings = warnings
             job.preview_text = render_preview_text(receipt, cfg.chars_per_line)
-            job.error_message = None
+            self._clear_job_error(job)
             job.status = "awaiting_approval"
             self._save_job(job)
-
-            if auto_print:
-                if not cfg.target_printer:
-                    job.warnings.append(
-                        "Impressão automática ativa, mas nenhuma impressora real está configurada."
-                    )
-                    self._save_job(job)
-                else:
-                    await self.print_job(job.id, cfg.target_printer)
         except Exception as exc:
             logger.exception("Falha ao processar job %s", job.id)
-            job.status = "error"
-            job.error_message = str(exc)
-            self._save_job(job)
+            self._record_job_error(job, exc, context="gemini")
+            return
+
+        if auto_print:
+            if not cfg.target_printer:
+                job.warnings.append(
+                    "Impressão automática ativa, mas nenhuma impressora real está configurada."
+                )
+                self._save_job(job)
+            else:
+                try:
+                    await self.print_job(job.id, cfg.target_printer)
+                except Exception:
+                    # print_job ja registrou o erro formatado e disparou notificacao
+                    pass
 
     async def print_job(self, job_id: str, target_printer: Optional[str] = None) -> PrintJob:
         job = self.get_job(job_id)
@@ -234,7 +269,7 @@ class JobManager:
 
         job.status = "printing"
         job.target_printer = printer_name
-        job.error_message = None
+        self._clear_job_error(job)
         self._save_job(job)
 
         try:
@@ -250,9 +285,7 @@ class JobManager:
             self._save_job(job)
         except Exception as exc:
             logger.exception("Falha ao enviar job %s para '%s'", job.id, printer_name)
-            job.status = "error"
-            job.error_message = f"Erro ao imprimir em '{printer_name}': {exc}"
-            self._save_job(job)
+            self._record_job_error(job, exc, context="printer", printer_name=printer_name)
             raise
 
         return job

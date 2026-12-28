@@ -10,12 +10,15 @@ import httpx
 from google import genai
 from google.genai import types
 
+from app.error_formatter import classify_error
 from app.qr_extractor import extract_qr_codes, is_truncated_or_invalid_qr, pick_best_qr
 from app.schemas import AppConfig, GeneratedProfileDraft, PromptProfile, ReceiptDocument
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
+FALLBACK_LITE_MODEL = "gemini-flash-lite-latest"
+RETRY_DELAY_SECONDS = 4.0
 _EXCLUDED_MODEL_KEYWORDS = ("tts", "image", "nano-banana", "transcribe", "robotics", "computer-use", "embedding", "aqa", "imagen", "veo")
 
 
@@ -358,6 +361,91 @@ def build_user_prompt(
     return prompt
 
 
+def _call_gemini_with_resilience(
+    client: genai.Client,
+    model_to_use: str,
+    api_key: str,
+    contents: list[object],
+    gen_config: types.GenerateContentConfig,
+    retry_delay_sec: float = RETRY_DELAY_SECONDS,
+) -> tuple[Any, str, list[str]]:
+    """Executa chamada ao Gemini com:
+    1. Fallback de modelo descontinuado/404;
+    2. 1 retry automatico (~4s) em erros transientes (429 RPM ou 500/502/503);
+    3. 1 tentativa pontual com gemini-flash-lite-latest se 429 persistir (sem alterar a config salva).
+    """
+    notes: list[str] = []
+    active_model = model_to_use
+
+    try:
+        response = client.models.generate_content(
+            model=active_model,
+            contents=contents,
+            config=gen_config,
+        )
+        return response, active_model, notes
+    except Exception as first_exc:
+        if is_model_unavailable_error(first_exc):
+            fallback = pick_fallback_model(api_key, active_model)
+            if fallback:
+                logger.warning("Modelo '%s' indisponível para esta chave; usando fallback '%s'", active_model, fallback)
+                notes.append(
+                    f"Modelo '{active_model}' indisponível para sua chave; usado automaticamente '{fallback}'. Atualize em Configurações."
+                )
+                active_model = fallback
+                response = client.models.generate_content(
+                    model=active_model,
+                    contents=contents,
+                    config=gen_config,
+                )
+                return response, active_model, notes
+            raise
+
+        err = classify_error(first_exc, context="gemini")
+        latest_exc: Exception = first_exc
+
+        if err.retryable:
+            logger.warning(
+                "Erro transiente (%s) no Gemini (%s). Aguardando %.1fs para tentar novamente...",
+                err.code,
+                active_model,
+                retry_delay_sec,
+            )
+            if retry_delay_sec > 0:
+                time.sleep(retry_delay_sec)
+            try:
+                response = client.models.generate_content(
+                    model=active_model,
+                    contents=contents,
+                    config=gen_config,
+                )
+                return response, active_model, notes
+            except Exception as retry_exc:
+                latest_exc = retry_exc
+                err = classify_error(retry_exc, context="gemini")
+
+        if err.is_rate_limit and active_model.lower() != FALLBACK_LITE_MODEL:
+            logger.warning(
+                "Limite 429 persistiu em '%s'. Tentativa pontual com '%s' sem alterar a configuracao.",
+                active_model,
+                FALLBACK_LITE_MODEL,
+            )
+            try:
+                response = client.models.generate_content(
+                    model=FALLBACK_LITE_MODEL,
+                    contents=contents,
+                    config=gen_config,
+                )
+                notes.append(
+                    f"Limite temporário (429) no modelo '{active_model}'. Usado '{FALLBACK_LITE_MODEL}' apenas nesta execução (seu modelo padrão não foi alterado)."
+                )
+                return response, FALLBACK_LITE_MODEL, notes
+            except Exception:
+                raise latest_exc
+
+        raise latest_exc
+
+
 def process_document_with_gemini(
     raw_bytes: bytes,
     mime_type: str,
@@ -402,29 +490,13 @@ def process_document_with_gemini(
         temperature=0.0,
     )
 
-    fallback_warning: Optional[str] = None
-    try:
-        response = client.models.generate_content(
-            model=model_to_use,
-            contents=contents,
-            config=gen_config,
-        )
-    except Exception as exc:
-        if is_model_unavailable_error(exc):
-            fallback = pick_fallback_model(cfg.gemini_api_key, model_to_use)
-            if fallback:
-                logger.warning("Modelo '%s' indisponível para esta chave; usando fallback '%s'", model_to_use, fallback)
-                fallback_warning = f"Modelo '{model_to_use}' indisponível para sua chave; usado automaticamente '{fallback}'. Atualize em Configurações."
-                model_to_use = fallback
-                response = client.models.generate_content(
-                    model=model_to_use,
-                    contents=contents,
-                    config=gen_config,
-                )
-            else:
-                raise
-        else:
-            raise
+    response, model_to_use, resilience_notes = _call_gemini_with_resilience(
+        client=client,
+        model_to_use=model_to_use,
+        api_key=cfg.gemini_api_key,
+        contents=contents,
+        gen_config=gen_config,
+    )
 
     duration_ms = int((time.perf_counter() - started) * 1000)
 
@@ -437,8 +509,8 @@ def process_document_with_gemini(
 
     warnings = validate_receipt_numbers(receipt)
     sanitize_and_reconcile_receipt(receipt, decoded_qrs, warnings)
-    if fallback_warning:
-        warnings.insert(0, fallback_warning)
+    for note in reversed(resilience_notes):
+        warnings.insert(0, note)
     logger.info(
         "Documento processado via Gemini (%s) em %dms: tipo=%s, secoes=%d",
         model_to_use,
@@ -567,28 +639,13 @@ def generate_profile_from_document(
         response_schema=GeneratedProfileDraft,
         temperature=0.1,
     )
-    fallback_warning: Optional[str] = None
-    try:
-        response = client.models.generate_content(
-            model=model_to_use,
-            contents=contents,
-            config=gen_config,
-        )
-    except Exception as exc:
-        if is_model_unavailable_error(exc):
-            fallback = pick_fallback_model(cfg.gemini_api_key, model_to_use)
-            if fallback:
-                fallback_warning = f"Modelo '{model_to_use}' indisponível para sua chave; usado automaticamente '{fallback}'."
-                model_to_use = fallback
-                response = client.models.generate_content(
-                    model=model_to_use,
-                    contents=contents,
-                    config=gen_config,
-                )
-            else:
-                raise
-        else:
-            raise
+    response, model_to_use, resilience_notes = _call_gemini_with_resilience(
+        client=client,
+        model_to_use=model_to_use,
+        api_key=cfg.gemini_api_key,
+        contents=contents,
+        gen_config=gen_config,
+    )
 
     duration_ms = int((time.perf_counter() - started) * 1000)
 
@@ -601,8 +658,8 @@ def generate_profile_from_document(
 
     warnings = validate_receipt_numbers(draft.reference_example)
     sanitize_and_reconcile_receipt(draft.reference_example, decoded_qrs, warnings)
-    if fallback_warning:
-        warnings.insert(0, fallback_warning)
+    for note in reversed(resilience_notes):
+        warnings.insert(0, note)
     logger.info("Layout/Perfil gerado via Gemini (%s) em %dms: '%s'", model_to_use, duration_ms, draft.name)
     return draft, duration_ms, warnings
 
@@ -681,28 +738,13 @@ def refine_profile_draft(
         response_schema=GeneratedProfileDraft,
         temperature=0.05,
     )
-    fallback_warning: Optional[str] = None
-    try:
-        response = client.models.generate_content(
-            model=model_to_use,
-            contents=contents,
-            config=gen_config,
-        )
-    except Exception as exc:
-        if is_model_unavailable_error(exc):
-            fallback = pick_fallback_model(cfg.gemini_api_key, model_to_use)
-            if fallback:
-                fallback_warning = f"Modelo '{model_to_use}' indisponível para sua chave; usado automaticamente '{fallback}'."
-                model_to_use = fallback
-                response = client.models.generate_content(
-                    model=model_to_use,
-                    contents=contents,
-                    config=gen_config,
-                )
-            else:
-                raise
-        else:
-            raise
+    response, model_to_use, resilience_notes = _call_gemini_with_resilience(
+        client=client,
+        model_to_use=model_to_use,
+        api_key=cfg.gemini_api_key,
+        contents=contents,
+        gen_config=gen_config,
+    )
 
     duration_ms = int((time.perf_counter() - started) * 1000)
 
@@ -715,7 +757,7 @@ def refine_profile_draft(
 
     warnings = validate_receipt_numbers(refined.reference_example)
     sanitize_and_reconcile_receipt(refined.reference_example, decoded_qrs, warnings)
-    if fallback_warning:
-        warnings.insert(0, fallback_warning)
+    for note in reversed(resilience_notes):
+        warnings.insert(0, note)
     logger.info("Layout/Perfil refinado via Gemini (%s) em %dms: '%s'", model_to_use, duration_ms, refined.name)
     return refined, duration_ms, warnings

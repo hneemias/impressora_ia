@@ -14,6 +14,9 @@ namespace ImpressoraIA
         private static LocalHttpServer _http;
         private static JobManager _jobs;
         private static NotifyIcon _trayIcon;
+        private static Control _uiMarshal;
+        private static string _panelUrl = "http://127.0.0.1:8765";
+        private static string _lastBalloonUrl = "";
         private static readonly object _spoolerLock = new object();
 
         [STAThread]
@@ -57,6 +60,8 @@ namespace ImpressoraIA
                 _http = new LocalHttpServer("127.0.0.1", webPort, _jobs, delegate { return _spooler; }, RestartSpooler);
                 _http.Start();
                 panelUrl = string.Format("http://127.0.0.1:{0}", _http.ActivePort);
+                _panelUrl = panelUrl;
+                _jobs.OnJobError = NotifyJobError;
 
                 if (!noBrowser)
                 {
@@ -122,10 +127,53 @@ namespace ImpressoraIA
             }
         }
 
+        private static void NotifyJobError(PrintJob job)
+        {
+            if (job == null) return;
+            try
+            {
+                var cfg = ConfigStore.Load();
+                if (!cfg.tray_notifications) return;
+
+                var tray = _trayIcon;
+                var marshal = _uiMarshal;
+                if (tray == null || marshal == null || marshal.IsDisposed) return;
+
+                string title = "Impressora IA — " + (!string.IsNullOrWhiteSpace(job.error_title) ? job.error_title : "Erro na impressão");
+                if (title.Length > 63) title = title.Substring(0, 60) + "...";
+
+                string msg = !string.IsNullOrWhiteSpace(job.error_message)
+                    ? job.error_message
+                    : "Ocorreu um erro ao processar a impressão.";
+                if (!string.IsNullOrWhiteSpace(job.error_hint))
+                    msg = msg + "\n" + job.error_hint;
+                if (msg.Length > 240) msg = msg.Substring(0, 237) + "...";
+
+                marshal.BeginInvoke((Action)delegate
+                {
+                    try
+                    {
+                        if (_trayIcon != null && _trayIcon.Visible)
+                        {
+                            _lastBalloonUrl = _panelUrl + "/fila";
+                            _trayIcon.ShowBalloonTip(8000, title, msg, ToolTipIcon.Error);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                });
+            }
+            catch
+            {
+            }
+        }
+
         private static void RunTrayLoop(string panelUrl)
         {
             var uiMarshal = new Control();
             uiMarshal.CreateControl();
+            _uiMarshal = uiMarshal;
 
             var menu = new ContextMenuStrip();
             var itemOpen = new ToolStripMenuItem("Abrir Painel (Fila & Preview)");
@@ -164,6 +212,13 @@ namespace ImpressoraIA
                 Visible = true
             };
             _trayIcon.DoubleClick += delegate { OpenUrl(panelUrl + "/fila"); };
+            _trayIcon.BalloonTipClicked += delegate
+            {
+                if (!string.IsNullOrWhiteSpace(_lastBalloonUrl))
+                    OpenUrl(_lastBalloonUrl);
+                else
+                    OpenUrl(panelUrl + "/fila");
+            };
 
             UpdateChecker.CheckInBackground(false, uiMarshal, _trayIcon, Shutdown);
 

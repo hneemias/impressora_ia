@@ -19,23 +19,97 @@
 
   // ---------- Toast (estilo Sonner — nunca usar alert()) ----------
   const toastContainer = document.getElementById("toast-container");
+  const notifiedErrorKeys = new Set();
 
-  function showToast(message, type = "info", durationMs = 4200) {
+  function showToast(payload, type = "info", durationMs = 4200) {
     const el = document.createElement("div");
     el.className = `toast ${type}`;
-    el.innerHTML = `
-      <span></span>
-      <button class="toast-close" type="button" aria-label="Fechar">&times;</button>
-    `;
-    el.querySelector("span").textContent = message;
+
+    const body = document.createElement("div");
+    body.className = "toast-body";
+
+    if (payload && typeof payload === "object") {
+      if (payload.title) {
+        const titleEl = document.createElement("div");
+        titleEl.className = "toast-title";
+        titleEl.textContent = payload.title;
+        body.appendChild(titleEl);
+      }
+      if (payload.message) {
+        const msgEl = document.createElement("div");
+        msgEl.className = "toast-msg";
+        msgEl.textContent = payload.message;
+        body.appendChild(msgEl);
+      }
+      if (payload.hint) {
+        const hintEl = document.createElement("div");
+        hintEl.className = "toast-hint";
+        hintEl.textContent = payload.hint;
+        body.appendChild(hintEl);
+      }
+    } else {
+      const msgEl = document.createElement("div");
+      msgEl.className = "toast-msg";
+      msgEl.textContent = String(payload || "");
+      body.appendChild(msgEl);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "toast-close";
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "Fechar");
+    closeBtn.innerHTML = "&times;";
+
     const close = () => {
       if (el.parentNode) el.remove();
     };
-    el.querySelector(".toast-close").addEventListener("click", close);
+    closeBtn.addEventListener("click", close);
+
+    el.appendChild(body);
+    el.appendChild(closeBtn);
     toastContainer.appendChild(el);
     if (durationMs > 0) {
       setTimeout(close, durationMs);
     }
+  }
+
+  function showApiError(err, fallbackTitle = "Erro") {
+    if (err && (err.title || err.hint)) {
+      showToast(
+        {
+          title: err.title || fallbackTitle,
+          message: err.message || "Ocorreu um erro inesperado.",
+          hint: err.hint || "",
+        },
+        "error",
+        7800
+      );
+      return;
+    }
+    showToast(
+      {
+        title: fallbackTitle,
+        message: (err && err.message) || "Ocorreu um erro inesperado.",
+      },
+      "error",
+      6500
+    );
+  }
+
+  function notifyJobErrorToast(job) {
+    if (!job || job.status !== "error" || !job.error_message) return;
+    const key = `${job.id}:${job.updated_at || job.error_message}`;
+    if (notifiedErrorKeys.has(key)) return;
+    notifiedErrorKeys.add(key);
+    showToast(
+      {
+        title: job.error_title || "Erro na impressão",
+        message: job.error_message,
+        hint: job.error_hint || "",
+      },
+      "error",
+      8000
+    );
   }
 
   // ---------- ModalConfirm acessível com focus trap (nunca usar window.confirm()) ----------
@@ -129,7 +203,14 @@
     const body = isJson ? await resp.json() : await resp.text();
     if (!resp.ok) {
       const msg = (body && body.detail) || (typeof body === "string" ? body : `Erro HTTP ${resp.status}`);
-      throw new Error(msg);
+      const err = new Error(msg);
+      if (body && typeof body === "object") {
+        if (body.error_title) err.title = body.error_title;
+        if (body.error_hint) err.hint = body.error_hint;
+        if (body.error_code) err.code = body.error_code;
+        if (body.error_technical) err.technical = body.error_technical;
+      }
+      throw err;
     }
     return body;
   }
@@ -543,6 +624,7 @@
     document.getElementById("cfg-auto-cut").checked = Boolean(c.auto_cut);
     document.getElementById("cfg-auto-print").checked = Boolean(c.auto_print);
     document.getElementById("cfg-cash-drawer").checked = Boolean(c.open_cash_drawer);
+    document.getElementById("cfg-tray-notifications").checked = c.tray_notifications !== false;
 
     renderPrinterSelect();
   }
@@ -606,6 +688,7 @@
       state.config.auto_cut = document.getElementById("cfg-auto-cut").checked;
       state.config.auto_print = document.getElementById("cfg-auto-print").checked;
       state.config.open_cash_drawer = document.getElementById("cfg-cash-drawer").checked;
+      state.config.tray_notifications = document.getElementById("cfg-tray-notifications").checked;
 
       await saveCurrentConfig("Configurações salvas com sucesso!");
       await loadJobs();
@@ -673,7 +756,7 @@
         showToast(`Modelo ajustado para "${list[0].id}" (disponível nesta chave).`, "info", 5000);
       }
     } catch (err) {
-      showToast(`Erro ao buscar modelos: ${err.message}`, "error", 6000);
+      showApiError(err, "Erro ao buscar modelos do Gemini");
     } finally {
       btn.disabled = false;
       btn.textContent = "Buscar Modelos";
@@ -707,7 +790,7 @@
         showToast(`Gemini conectado! Modelo ${res.model} respondeu em ${res.latency_ms}ms.`, "success");
       }
     } catch (err) {
-      showToast(`Falha na conexão Gemini: ${err.message}`, "error", 6500);
+      showApiError(err, "Falha na conexão com o Gemini");
     } finally {
       btn.disabled = false;
       btn.textContent = "Testar Conexão";
@@ -726,7 +809,7 @@
       });
       showToast(`Teste enviado para "${res.printer}" (${res.bytes_sent} bytes ESC/POS).`, "success");
     } catch (err) {
-      showToast(err.message, "error", 6000);
+      showApiError(err, "Erro no teste de impressão");
     } finally {
       btn.disabled = false;
     }
@@ -869,9 +952,10 @@
 
     const errEl = document.getElementById("detail-error");
     if (job.error_message) {
-      errEl.textContent = job.error_message;
+      renderJobErrorBox(errEl, job);
       errEl.classList.remove("hidden");
     } else {
+      errEl.innerHTML = "";
       errEl.classList.add("hidden");
     }
 
@@ -903,6 +987,116 @@
     document.getElementById("json-viewer").textContent = job.receipt
       ? JSON.stringify(job.receipt, null, 2)
       : "{}";
+  }
+
+  function renderJobErrorBox(container, job) {
+    container.innerHTML = "";
+
+    const top = document.createElement("div");
+    top.className = "error-box-top";
+
+    const titleGroup = document.createElement("div");
+    titleGroup.className = "error-box-title-group";
+    titleGroup.innerHTML = `
+      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+    `;
+    const titleEl = document.createElement("span");
+    titleEl.className = "error-box-title";
+    titleEl.textContent = job.error_title || "Erro ao processar impressão";
+    titleGroup.appendChild(titleEl);
+
+    if (job.error_code) {
+      const codeEl = document.createElement("span");
+      codeEl.className = "error-box-code";
+      codeEl.textContent = job.error_code;
+      titleGroup.appendChild(codeEl);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "error-box-actions";
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "btn btn-sm btn-secondary";
+    const isPrintError = Boolean(job.receipt && job.error_code && job.error_code.startsWith("PRINTER_"));
+    retryBtn.textContent = isPrintError ? "Tentar Imprimir Novamente" : "Tentar Novamente";
+    retryBtn.addEventListener("click", async () => {
+      retryBtn.disabled = true;
+      if (isPrintError) {
+        try {
+          await api(`/api/jobs/${job.id}/print`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          showToast("Cupom enviado para a impressora térmica!", "success");
+        } catch (err) {
+          showApiError(err, "Falha ao imprimir");
+        } finally {
+          retryBtn.disabled = false;
+        }
+      } else {
+        showToast("Tentando processar novamente no Gemini...", "info", 2800);
+        try {
+          const updated = await api(`/api/jobs/${job.id}/reprocess`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ profile_id: job.profile_id || null }),
+          });
+          if (updated && updated.status === "error") {
+            notifyJobErrorToast(updated);
+          } else {
+            showToast("Documento processado com sucesso!", "success");
+          }
+        } catch (err) {
+          showApiError(err, "Erro ao reprocessar");
+        } finally {
+          retryBtn.disabled = false;
+        }
+      }
+    });
+    actions.appendChild(retryBtn);
+
+    if (job.error_code === "API_KEY_MISSING" || job.error_code === "API_KEY_INVALID" || job.error_code === "GEMINI_MODEL_UNAVAILABLE" || job.error_code === "PRINTER_NOT_SELECTED" || job.error_code === "PRINTER_NOT_FOUND") {
+      const cfgBtn = document.createElement("button");
+      cfgBtn.type = "button";
+      cfgBtn.className = "btn btn-sm btn-ghost";
+      cfgBtn.textContent = "Abrir Configurações";
+      cfgBtn.addEventListener("click", () => activateTab("settings"));
+      actions.appendChild(cfgBtn);
+    }
+
+    top.appendChild(titleGroup);
+    top.appendChild(actions);
+    container.appendChild(top);
+
+    const msgEl = document.createElement("p");
+    msgEl.className = "error-box-msg";
+    msgEl.textContent = job.error_message;
+    container.appendChild(msgEl);
+
+    if (job.error_hint) {
+      const hintEl = document.createElement("p");
+      hintEl.className = "error-box-hint";
+      hintEl.textContent = job.error_hint;
+      container.appendChild(hintEl);
+    }
+
+    if (job.error_technical && job.error_technical !== job.error_message) {
+      const details = document.createElement("details");
+      details.className = "error-tech-details";
+      const summary = document.createElement("summary");
+      summary.textContent = "Ver detalhes técnicos";
+      const pre = document.createElement("pre");
+      pre.className = "error-tech-pre";
+      pre.textContent = job.error_technical;
+      details.appendChild(summary);
+      details.appendChild(pre);
+      container.appendChild(details);
+    }
   }
 
   // Ações do job selecionado
@@ -945,7 +1139,7 @@
       });
       showToast("Cupom enviado para a impressora térmica!", "success");
     } catch (err) {
-      showToast(err.message, "error", 6000);
+      showApiError(err, "Falha ao imprimir na térmica");
     }
   });
 
@@ -961,7 +1155,7 @@
     document.getElementById("reprocess-box").classList.add("hidden");
     showToast("Reprocessando documento no Gemini...", "info", 2500);
     try {
-      await api(`/api/jobs/${state.selectedJobId}/reprocess`, {
+      const updated = await api(`/api/jobs/${state.selectedJobId}/reprocess`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -969,9 +1163,13 @@
           custom_instructions: custom || null,
         }),
       });
-      showToast("Reprocessamento concluído!", "success");
+      if (updated && updated.status === "error") {
+        notifyJobErrorToast(updated);
+      } else {
+        showToast("Reprocessamento concluído!", "success");
+      }
     } catch (err) {
-      showToast(err.message, "error", 6000);
+      showApiError(err, "Erro ao reprocessar");
     }
   });
 
@@ -1031,12 +1229,12 @@
       state.selectedJobId = job.id;
       upsertJob(job);
       if (job.status === "error") {
-        showToast(job.error_message || "Falha ao processar arquivo.", "error", 6000);
+        notifyJobErrorToast(job);
       } else {
         showToast("Cupom térmico gerado! Confira o preview ao lado.", "success");
       }
     } catch (err) {
-      showToast(`Erro no upload: ${err.message}`, "error", 6000);
+      showApiError(err, "Erro no upload");
     } finally {
       fileInput.value = "";
     }
@@ -1199,7 +1397,7 @@
 
       showToast("Layout inicial gerado! Use o chat abaixo para refinar ou salve quando estiver perfeito.", "success", 5000);
     } catch (err) {
-      showToast(`Erro ao criar layout: ${err.message}`, "error", 6500);
+      showApiError(err, "Erro ao criar layout");
     } finally {
       btnCreatorGenerate.disabled = false;
       if (btnLabel) btnLabel.textContent = "Recomeçar do Zero";
@@ -1263,7 +1461,7 @@
       state.creatorChat.pop();
       renderCreatorChat();
       creatorRefineInput.value = feedback;
-      showToast(`Erro ao refinar layout: ${err.message}`, "error", 6500);
+      showApiError(err, "Erro ao refinar layout");
     } finally {
       btnCreatorRefine.disabled = false;
       creatorRefineInput.disabled = false;
@@ -1301,7 +1499,7 @@
       });
       showToast(`Teste do layout enviado para "${res.printer}" (${res.bytes_sent} bytes)!`, "success");
     } catch (err) {
-      showToast(err.message, "error", 6000);
+      showApiError(err, "Erro ao imprimir rascunho");
     } finally {
       btn.disabled = false;
     }
@@ -1419,6 +1617,7 @@
   // ---------- Tempo real via SSE ----------
   function upsertJob(job) {
     const idx = state.jobs.findIndex((j) => j.id === job.id);
+    const prevStatus = idx >= 0 ? state.jobs[idx].status : null;
     if (idx >= 0) {
       state.jobs[idx] = job;
     } else {
@@ -1427,6 +1626,9 @@
       if (job.source === "virtual_printer") {
         showToast(`Nova impressão recebida do ERP (${job.original_filename})!`, "info");
       }
+    }
+    if (job.status === "error" && prevStatus !== "error") {
+      notifyJobErrorToast(job);
     }
     renderJobList();
   }

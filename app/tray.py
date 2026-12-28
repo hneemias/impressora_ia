@@ -30,7 +30,26 @@ def _create_tray_icon_image() -> Image.Image:
     return img
 
 
-def start_tray_icon(panel_url: str, on_quit: Callable[[], None]) -> Optional[threading.Thread]:
+class TrayController:
+    """Controlador do icone na bandeja para exibir baloes de erro."""
+
+    def __init__(self, icon: object, thread: threading.Thread, panel_url: str) -> None:
+        self._icon = icon
+        self.thread = thread
+        self.panel_url = panel_url
+
+    def notify_error(self, title: str, message: str) -> None:
+        if self._icon is None:
+            return
+        try:
+            safe_title = (title or "Impressora IA — Erro").strip()[:63]
+            safe_msg = (message or "Ocorreu um erro ao processar a impressão.").strip()[:240]
+            self._icon.notify(safe_msg, safe_title)  # type: ignore[attr-defined]
+        except Exception as exc:
+            logger.debug("Nao foi possivel exibir notificacao na bandeja: %s", exc)
+
+
+def start_tray_icon(panel_url: str, on_quit: Callable[[], None]) -> Optional[TrayController]:
     """Inicia o icone na bandeja do Windows em uma thread separada."""
     try:
         import pystray
@@ -55,4 +74,4 @@ def start_tray_icon(panel_url: str, on_quit: Callable[[], None]) -> Optional[thr
 
     thread = threading.Thread(target=icon.run, daemon=True, name="TrayIconThread")
     thread.start()
-    return thread
+    return TrayController(icon=icon, thread=thread, panel_url=panel_url)

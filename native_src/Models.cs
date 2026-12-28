@@ -153,6 +153,7 @@ namespace ImpressoraIA
         public int feed_lines { get; set; }
         public bool auto_print { get; set; }
         public bool open_cash_drawer { get; set; }
+        public bool tray_notifications { get; set; }
         public string active_profile_id { get; set; }
         public string skipped_update_version { get; set; }
         public List<PromptProfile> profiles { get; set; }
@@ -173,6 +174,7 @@ namespace ImpressoraIA
             feed_lines = 4;
             auto_print = false;
             open_cash_drawer = false;
+            tray_notifications = true;
             active_profile_id = "cupom_padrao";
             skipped_update_version = "";
             profiles = new List<PromptProfile>();
@@ -197,7 +199,11 @@ namespace ImpressoraIA
         public ReceiptDocument receipt { get; set; }
         public string preview_text { get; set; }
         public List<string> warnings { get; set; }
+        public string error_code { get; set; }
+        public string error_title { get; set; }
         public string error_message { get; set; }
+        public string error_hint { get; set; }
+        public string error_technical { get; set; }
         public string printed_at { get; set; }
 
         public PrintJob()

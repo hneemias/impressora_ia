@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace ImpressoraIA
 {
@@ -495,6 +496,8 @@ namespace ImpressoraIA
         }
 
         public const string DefaultModel = "gemini-flash-latest";
+        public const string FallbackLiteModel = "gemini-flash-lite-latest";
+        private const int RetryDelayMs = 4000;
 
         private static readonly string[] ExcludedModelKeywords =
         {
@@ -545,8 +548,11 @@ namespace ImpressoraIA
             catch (WebException wex)
             {
                 string detail = wex.Message;
+                int statusCode = 0;
                 if (wex.Response != null)
                 {
+                    var httpResp = wex.Response as HttpWebResponse;
+                    if (httpResp != null) statusCode = (int)httpResp.StatusCode;
                     try
                     {
                         using (var reader = new StreamReader(wex.Response.GetResponseStream(), Encoding.UTF8))
@@ -563,7 +569,8 @@ namespace ImpressoraIA
                     }
                     catch { }
                 }
-                throw new InvalidOperationException("Erro ao consultar modelos do Gemini: " + detail);
+                string prefix = statusCode > 0 ? string.Format("Erro ao consultar modelos do Gemini ({0}): ", statusCode) : "Erro ao consultar modelos do Gemini: ";
+                throw new InvalidOperationException(prefix + detail, wex);
             }
 
             var root = JsonHelper.Deserialize<Dictionary<string, object>>(respJson);
@@ -761,8 +768,11 @@ namespace ImpressoraIA
             catch (WebException wex)
             {
                 string detail = wex.Message;
+                int statusCode = 0;
                 if (wex.Response != null)
                 {
+                    var httpResp = wex.Response as HttpWebResponse;
+                    if (httpResp != null) statusCode = (int)httpResp.StatusCode;
                     try
                     {
                         using (var reader = new StreamReader(wex.Response.GetResponseStream(), Encoding.UTF8))
@@ -783,7 +793,8 @@ namespace ImpressoraIA
                     }
                     catch { }
                 }
-                throw new InvalidOperationException("Erro na API do Gemini: " + detail);
+                string prefix = statusCode > 0 ? string.Format("Erro na API do Gemini ({0}): ", statusCode) : "Erro na API do Gemini: ";
+                throw new InvalidOperationException(prefix + detail, wex);
             }
 
             var root = JsonHelper.Deserialize<Dictionary<string, object>>(respJson);
@@ -838,6 +849,81 @@ namespace ImpressoraIA
             }
         }
 
+        private static string CallGeminiWithResilience(
+            string apiKey,
+            string requestedModel,
+            string systemInstruction,
+            List<object> parts,
+            Dictionary<string, object> responseSchema,
+            double temperature,
+            int? maxOutputTokens,
+            out string usedModel,
+            out List<string> resilienceNotes)
+        {
+            resilienceNotes = new List<string>();
+            usedModel = string.IsNullOrWhiteSpace(requestedModel) ? DefaultModel : requestedModel.Trim();
+
+            try
+            {
+                return CallGeminiRaw(apiKey, usedModel, systemInstruction, parts, responseSchema, temperature, maxOutputTokens);
+            }
+            catch (Exception firstEx)
+            {
+                if (IsModelUnavailableError(firstEx))
+                {
+                    string fb = PickFallbackModel(apiKey, usedModel);
+                    if (!string.IsNullOrEmpty(fb))
+                    {
+                        Logger.Warn(string.Format("Modelo '{0}' indisponivel; usando fallback '{1}'", usedModel, fb));
+                        resilienceNotes.Add(string.Format("Modelo '{0}' indisponível para sua chave; usado automaticamente '{1}'. Atualize em Configurações.", usedModel, fb));
+                        usedModel = fb;
+                        return CallGeminiRaw(apiKey, usedModel, systemInstruction, parts, responseSchema, temperature, maxOutputTokens);
+                    }
+                    throw;
+                }
+
+                FriendlyError err = ErrorFormatter.ClassifyError(firstEx, "gemini", "");
+                Exception latestEx = firstEx;
+
+                if (err.Retryable)
+                {
+                    Logger.Warn(string.Format("Erro transiente ({0}) no Gemini ({1}). Aguardando {2}ms para retry...", err.Code, usedModel, RetryDelayMs));
+                    Thread.Sleep(RetryDelayMs);
+                    try
+                    {
+                        return CallGeminiRaw(apiKey, usedModel, systemInstruction, parts, responseSchema, temperature, maxOutputTokens);
+                    }
+                    catch (Exception retryEx)
+                    {
+                        latestEx = retryEx;
+                        err = ErrorFormatter.ClassifyError(retryEx, "gemini", "");
+                    }
+                }
+
+                if (err.IsRateLimit && !string.Equals(usedModel, FallbackLiteModel, StringComparison.OrdinalIgnoreCase))
+                {
+                    Logger.Warn(string.Format("Limite 429 persistiu em '{0}'. Tentativa pontual com '{1}' sem alterar a configuracao.", usedModel, FallbackLiteModel));
+                    try
+                    {
+                        string liteReply = CallGeminiRaw(apiKey, FallbackLiteModel, systemInstruction, parts, responseSchema, temperature, maxOutputTokens);
+                        resilienceNotes.Add(string.Format(
+                            "Limite temporário (429) no modelo '{0}'. Usado '{1}' apenas nesta execução (seu modelo padrão não foi alterado).",
+                            usedModel,
+                            FallbackLiteModel
+                        ));
+                        usedModel = FallbackLiteModel;
+                        return liteReply;
+                    }
+                    catch
+                    {
+                        throw latestEx;
+                    }
+                }
+
+                throw latestEx;
+            }
+        }
+
         public static ReceiptDocument ProcessDocument(
             byte[] rawBytes,
             string mimeType,
@@ -867,45 +953,19 @@ namespace ImpressoraIA
             };
             AppendDocumentPart(parts, rawBytes, mimeType, "CONTEÚDO DO DOCUMENTO ORIGINAL:");
 
-            string modelToUse = string.IsNullOrWhiteSpace(cfg.gemini_model) ? DefaultModel : cfg.gemini_model.Trim();
-            string fallbackWarning = null;
-            string text;
-            try
-            {
-                text = CallGeminiRaw(
-                    cfg.gemini_api_key,
-                    modelToUse,
-                    SystemInstructions,
-                    parts,
-                    BuildReceiptSchema(),
-                    0.0,
-                    null
-                );
-            }
-            catch (Exception ex)
-            {
-                if (IsModelUnavailableError(ex))
-                {
-                    string fb = PickFallbackModel(cfg.gemini_api_key, modelToUse);
-                    if (!string.IsNullOrEmpty(fb))
-                    {
-                        Logger.Warn(string.Format("Modelo '{0}' indisponivel; usando fallback '{1}'", modelToUse, fb));
-                        fallbackWarning = string.Format("Modelo '{0}' indisponível para sua chave; usado automaticamente '{1}'. Atualize em Configurações.", modelToUse, fb);
-                        modelToUse = fb;
-                        text = CallGeminiRaw(
-                            cfg.gemini_api_key,
-                            modelToUse,
-                            SystemInstructions,
-                            parts,
-                            BuildReceiptSchema(),
-                            0.0,
-                            null
-                        );
-                    }
-                    else throw;
-                }
-                else throw;
-            }
+            string modelToUse;
+            List<string> resilienceNotes;
+            string text = CallGeminiWithResilience(
+                cfg.gemini_api_key,
+                cfg.gemini_model,
+                SystemInstructions,
+                parts,
+                BuildReceiptSchema(),
+                0.0,
+                null,
+                out modelToUse,
+                out resilienceNotes
+            );
 
             sw.Stop();
             durationMs = (int)sw.ElapsedMilliseconds;
@@ -916,8 +976,8 @@ namespace ImpressoraIA
 
             warnings = ValidateReceiptNumbers(receipt);
             SanitizeAndReconcileReceipt(receipt, decodedQrs, warnings);
-            if (!string.IsNullOrEmpty(fallbackWarning))
-                warnings.Insert(0, fallbackWarning);
+            for (int i = resilienceNotes.Count - 1; i >= 0; i--)
+                warnings.Insert(0, resilienceNotes[i]);
             Logger.Info(string.Format("Documento processado via Gemini ({0}) em {1}ms: tipo={2}", modelToUse, durationMs, receipt.document_type));
             return receipt;
         }
@@ -948,44 +1008,19 @@ namespace ImpressoraIA
             };
             AppendDocumentPart(parts, rawBytes, mimeType, "CONTEÚDO DO DOCUMENTO MODELO:");
 
-            string modelToUse = string.IsNullOrWhiteSpace(cfg.gemini_model) ? DefaultModel : cfg.gemini_model.Trim();
-            string fallbackWarning = null;
-            string text;
-            try
-            {
-                text = CallGeminiRaw(
-                    cfg.gemini_api_key,
-                    modelToUse,
-                    ProfileArchitectSystem,
-                    parts,
-                    BuildDraftSchema(),
-                    0.1,
-                    null
-                );
-            }
-            catch (Exception ex)
-            {
-                if (IsModelUnavailableError(ex))
-                {
-                    string fb = PickFallbackModel(cfg.gemini_api_key, modelToUse);
-                    if (!string.IsNullOrEmpty(fb))
-                    {
-                        fallbackWarning = string.Format("Modelo '{0}' indisponível para sua chave; usado automaticamente '{1}'.", modelToUse, fb);
-                        modelToUse = fb;
-                        text = CallGeminiRaw(
-                            cfg.gemini_api_key,
-                            modelToUse,
-                            ProfileArchitectSystem,
-                            parts,
-                            BuildDraftSchema(),
-                            0.1,
-                            null
-                        );
-                    }
-                    else throw;
-                }
-                else throw;
-            }
+            string modelToUse;
+            List<string> resilienceNotes;
+            string text = CallGeminiWithResilience(
+                cfg.gemini_api_key,
+                cfg.gemini_model,
+                ProfileArchitectSystem,
+                parts,
+                BuildDraftSchema(),
+                0.1,
+                null,
+                out modelToUse,
+                out resilienceNotes
+            );
 
             sw.Stop();
             durationMs = (int)sw.ElapsedMilliseconds;
@@ -996,8 +1031,8 @@ namespace ImpressoraIA
 
             warnings = ValidateReceiptNumbers(draft.reference_example);
             SanitizeAndReconcileReceipt(draft.reference_example, decodedQrs, warnings);
-            if (!string.IsNullOrEmpty(fallbackWarning))
-                warnings.Insert(0, fallbackWarning);
+            for (int i = resilienceNotes.Count - 1; i >= 0; i--)
+                warnings.Insert(0, resilienceNotes[i]);
             Logger.Info(string.Format("Perfil gerado via Gemini ({0}) em {1}ms: '{2}'", modelToUse, durationMs, draft.name));
             return draft;
         }
@@ -1054,44 +1089,19 @@ namespace ImpressoraIA
             if (rawBytes != null && rawBytes.Length > 0 && !string.IsNullOrEmpty(mimeType))
                 AppendDocumentPart(parts, rawBytes, mimeType, "CONTEÚDO DO DOCUMENTO ORIGINAL:");
 
-            string modelToUse = string.IsNullOrWhiteSpace(cfg.gemini_model) ? DefaultModel : cfg.gemini_model.Trim();
-            string fallbackWarning = null;
-            string text;
-            try
-            {
-                text = CallGeminiRaw(
-                    cfg.gemini_api_key,
-                    modelToUse,
-                    ProfileRefinerSystem,
-                    parts,
-                    BuildDraftSchema(),
-                    0.05,
-                    null
-                );
-            }
-            catch (Exception ex)
-            {
-                if (IsModelUnavailableError(ex))
-                {
-                    string fb = PickFallbackModel(cfg.gemini_api_key, modelToUse);
-                    if (!string.IsNullOrEmpty(fb))
-                    {
-                        fallbackWarning = string.Format("Modelo '{0}' indisponível para sua chave; usado automaticamente '{1}'.", modelToUse, fb);
-                        modelToUse = fb;
-                        text = CallGeminiRaw(
-                            cfg.gemini_api_key,
-                            modelToUse,
-                            ProfileRefinerSystem,
-                            parts,
-                            BuildDraftSchema(),
-                            0.05,
-                            null
-                        );
-                    }
-                    else throw;
-                }
-                else throw;
-            }
+            string modelToUse;
+            List<string> resilienceNotes;
+            string text = CallGeminiWithResilience(
+                cfg.gemini_api_key,
+                cfg.gemini_model,
+                ProfileRefinerSystem,
+                parts,
+                BuildDraftSchema(),
+                0.05,
+                null,
+                out modelToUse,
+                out resilienceNotes
+            );
 
             sw.Stop();
             durationMs = (int)sw.ElapsedMilliseconds;
@@ -1102,8 +1112,8 @@ namespace ImpressoraIA
 
             warnings = ValidateReceiptNumbers(refined.reference_example);
             SanitizeAndReconcileReceipt(refined.reference_example, decodedQrs, warnings);
-            if (!string.IsNullOrEmpty(fallbackWarning))
-                warnings.Insert(0, fallbackWarning);
+            for (int i = resilienceNotes.Count - 1; i >= 0; i--)
+                warnings.Insert(0, resilienceNotes[i]);
             Logger.Info(string.Format("Perfil refinado via Gemini ({0}) em {1}ms: '{2}'", modelToUse, durationMs, refined.name));
             return refined;
         }

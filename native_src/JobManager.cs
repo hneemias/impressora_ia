@@ -12,10 +12,40 @@ namespace ImpressoraIA
         private readonly Dictionary<string, PrintJob> _jobs = new Dictionary<string, PrintJob>();
         private readonly List<BlockingCollection<string>> _subscribers = new List<BlockingCollection<string>>();
 
+        public Action<PrintJob> OnJobError { get; set; }
+
         public JobManager()
         {
             AppPaths.EnsureAll();
             LoadExistingJobs();
+        }
+
+        private static void ClearJobError(PrintJob job)
+        {
+            job.error_code = null;
+            job.error_title = null;
+            job.error_message = null;
+            job.error_hint = null;
+            job.error_technical = null;
+        }
+
+        private void RecordJobError(PrintJob job, Exception ex, string context, string printerName)
+        {
+            FriendlyError fe = ErrorFormatter.ClassifyError(ex, context, printerName);
+            job.status = "error";
+            job.error_code = fe.Code;
+            job.error_title = fe.Title;
+            job.error_message = fe.Message;
+            job.error_hint = fe.Hint;
+            job.error_technical = fe.Technical;
+            SaveJob(job);
+
+            var handler = OnJobError;
+            if (handler != null)
+            {
+                try { handler(job); }
+                catch (Exception cbEx) { Logger.Warn("Falha ao disparar notificacao de erro: " + cbEx.Message); }
+            }
         }
 
         private string JobDir(string jobId)
@@ -201,7 +231,7 @@ namespace ImpressoraIA
             var profile = ConfigStore.GetProfile(cfg, string.IsNullOrWhiteSpace(profileId) ? job.profile_id : profileId);
 
             job.status = "processing";
-            job.error_message = null;
+            ClearJobError(job);
             job.warnings = new List<string>();
             job.profile_id = profile.id;
             job.profile_name = profile.name;
@@ -231,29 +261,35 @@ namespace ImpressoraIA
                 job.duration_ms = durationMs;
                 job.warnings = warnings ?? new List<string>();
                 job.preview_text = ThermalRenderer.RenderPreviewText(receipt, cfg.chars_per_line);
-                job.error_message = null;
+                ClearJobError(job);
                 job.status = "awaiting_approval";
                 SaveJob(job);
-
-                if (autoPrint)
-                {
-                    if (string.IsNullOrWhiteSpace(cfg.target_printer))
-                    {
-                        job.warnings.Add("Impressão automática ativa, mas nenhuma impressora real está configurada.");
-                        SaveJob(job);
-                    }
-                    else
-                    {
-                        PrintJobNow(job.id, cfg.target_printer);
-                    }
-                }
             }
             catch (Exception ex)
             {
                 Logger.Error("Falha ao processar job " + job.id + ": " + ex.Message);
-                job.status = "error";
-                job.error_message = ex.Message;
-                SaveJob(job);
+                RecordJobError(job, ex, "gemini", "");
+                return;
+            }
+
+            if (autoPrint)
+            {
+                if (string.IsNullOrWhiteSpace(cfg.target_printer))
+                {
+                    job.warnings.Add("Impressão automática ativa, mas nenhuma impressora real está configurada.");
+                    SaveJob(job);
+                }
+                else
+                {
+                    try
+                    {
+                        PrintJobNow(job.id, cfg.target_printer);
+                    }
+                    catch
+                    {
+                        // PrintJobNow ja registrou o erro formatado e disparou notificacao na bandeja
+                    }
+                }
             }
         }
 
@@ -270,7 +306,7 @@ namespace ImpressoraIA
 
             job.status = "printing";
             job.target_printer = printerName;
-            job.error_message = null;
+            ClearJobError(job);
             SaveJob(job);
 
             try
@@ -285,9 +321,8 @@ namespace ImpressoraIA
             }
             catch (Exception ex)
             {
-                job.status = "error";
-                job.error_message = string.Format("Erro ao imprimir em '{0}': {1}", printerName, ex.Message);
-                SaveJob(job);
+                Logger.Error("Falha ao imprimir job " + job.id + " em '" + printerName + "': " + ex.Message);
+                RecordJobError(job, ex, "printer", printerName);
                 throw;
             }
             return job;

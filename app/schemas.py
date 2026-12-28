@@ -101,6 +101,7 @@ class AppConfig(BaseModel):
     feed_lines: int = 4
     auto_print: bool = False
     open_cash_drawer: bool = False
+    tray_notifications: bool = True
     active_profile_id: str = "cupom_padrao"
     profiles: list[PromptProfile] = Field(default_factory=list)
 
@@ -132,5 +133,9 @@ class PrintJob(BaseModel):
     receipt: Optional[ReceiptDocument] = None
     preview_text: str = ""
     warnings: list[str] = Field(default_factory=list)
+    error_code: Optional[str] = None
+    error_title: Optional[str] = None
     error_message: Optional[str] = None
+    error_hint: Optional[str] = None
+    error_technical: Optional[str] = None
     printed_at: Optional[datetime] = None

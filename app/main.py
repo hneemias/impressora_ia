@@ -12,7 +12,7 @@ from pathlib import Path
 import uvicorn
 
 from app.config import DATA_DIR, ensure_directories, load_config, load_dotenv_file
-from app.server import app
+from app.server import app, job_manager
 from app.tray import start_tray_icon
 
 
@@ -76,7 +76,22 @@ def main() -> None:
         threading.Thread(target=_force_exit_if_stuck, daemon=True).start()
 
     if not args.no_tray:
-        start_tray_icon(panel_url, on_quit=shutdown_server)
+        tray_ctrl = start_tray_icon(panel_url, on_quit=shutdown_server)
+        if tray_ctrl is not None:
+            def _notify_job_error(job) -> None:
+                try:
+                    current_cfg = load_config()
+                    if not current_cfg.tray_notifications:
+                        return
+                    title = f"Impressora IA — {job.error_title or 'Erro na impressão'}"
+                    msg_parts = [job.error_message or "Falha ao processar impressão."]
+                    if job.error_hint:
+                        msg_parts.append(job.error_hint)
+                    tray_ctrl.notify_error(title, " ".join(msg_parts))
+                except Exception:
+                    logger.debug("Erro ao montar balao de notificacao.", exc_info=True)
+
+            job_manager.on_job_error = _notify_job_error
 
     if not args.no_browser:
         def _open_when_ready() -> None:

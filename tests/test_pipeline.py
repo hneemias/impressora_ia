@@ -3,7 +3,14 @@ from __future__ import annotations
 import asyncio
 import unittest
 
-from app.ai_processor import build_user_prompt, sanitize_and_reconcile_receipt, validate_receipt_numbers
+from app.ai_processor import (
+    FALLBACK_LITE_MODEL,
+    _call_gemini_with_resilience,
+    build_user_prompt,
+    sanitize_and_reconcile_receipt,
+    validate_receipt_numbers,
+)
+from app.error_formatter import classify_error
 from app.schemas import AppConfig, KeyValueField, PromptProfile, ReceiptDocument, ReceiptItem, ReceiptSection, TextLine, TotalRow
 from app.spooler_server import VirtualPrinterSpoolerServer, detect_payload_format
 from app.thermal_renderer import build_test_receipt, render_escpos, render_preview_text
@@ -218,6 +225,102 @@ class TestImpressoraIAPipeline(unittest.TestCase):
         self.assertEqual(len(received_jobs), 1)
         self.assertEqual(received_jobs[0][1], "application/pdf")
         self.assertTrue(received_jobs[0][2].endswith(".pdf"))
+
+    def test_error_formatter_classifies_gemini_and_printer_errors(self) -> None:
+        fe_429 = classify_error(RuntimeError("429 RESOURCE_EXHAUSTED: Too many requests per minute"), context="gemini")
+        self.assertEqual(fe_429.code, "GEMINI_RATE_LIMIT")
+        self.assertTrue(fe_429.retryable)
+        self.assertTrue(fe_429.is_rate_limit)
+
+        fe_quota = classify_error(
+            RuntimeError("429 RESOURCE_EXHAUSTED: You exceeded your current quota (limit: 0, billing)"),
+            context="gemini",
+        )
+        self.assertEqual(fe_quota.code, "GEMINI_QUOTA_EXCEEDED")
+        self.assertFalse(fe_quota.retryable)
+        self.assertTrue(fe_quota.is_rate_limit)
+
+        fe_timeout = classify_error(TimeoutError("The read operation timed out"), context="gemini")
+        self.assertEqual(fe_timeout.code, "GEMINI_TIMEOUT")
+        self.assertTrue(fe_timeout.retryable)
+
+        fe_key = classify_error(
+            RuntimeError("400 API_KEY_INVALID at https://generativelanguage.googleapis.com?key=AIzaSySecretKey123456789012345"),
+            context="gemini",
+        )
+        self.assertEqual(fe_key.code, "API_KEY_INVALID")
+        self.assertNotIn("AIzaSySecretKey123456789012345", fe_key.technical)
+        self.assertIn("key=***", fe_key.technical)
+
+        fe_503 = classify_error(RuntimeError("503 Service Unavailable: model is overloaded"), context="gemini")
+        self.assertEqual(fe_503.code, "GEMINI_OVERLOADED")
+        self.assertTrue(fe_503.retryable)
+
+        fe_tls = classify_error(RuntimeError("SSL: CERTIFICATE_VERIFY_FAILED"), context="gemini")
+        self.assertEqual(fe_tls.code, "NETWORK_TLS_ERROR")
+
+        fe_net = classify_error(RuntimeError("ConnectError: getaddrinfo failed"), context="gemini")
+        self.assertEqual(fe_net.code, "NETWORK_OFFLINE")
+
+        fe_printer = classify_error(RuntimeError("OpenPrinter falhou (erro 1801)"), context="printer", printer_name="ELGIN i9")
+        self.assertEqual(fe_printer.code, "PRINTER_NOT_FOUND")
+        self.assertIn("ELGIN i9", fe_printer.message)
+
+    def test_resilience_retries_once_and_falls_back_punctually_on_429(self) -> None:
+        calls: list[str] = []
+
+        class FakeModels:
+            def __init__(self, mode: str) -> None:
+                self.mode = mode
+
+            def generate_content(self, model: str, contents, config):  # noqa: ANN001
+                calls.append(model)
+                if self.mode == "503_then_ok":
+                    if len(calls) == 1:
+                        raise RuntimeError("503 Service Unavailable: overloaded")
+                    return "OK_AFTER_RETRY"
+                if self.mode == "429_then_lite":
+                    if model != FALLBACK_LITE_MODEL:
+                        raise RuntimeError("429 RESOURCE_EXHAUSTED: rate limit per minute")
+                    return "OK_FROM_LITE"
+                raise RuntimeError("unexpected")
+
+        class FakeClient:
+            def __init__(self, mode: str) -> None:
+                self.models = FakeModels(mode)
+
+        # Cenario 1: erro 503 transiente recuperado no retry
+        calls.clear()
+        resp1, model1, notes1 = _call_gemini_with_resilience(
+            client=FakeClient("503_then_ok"),  # type: ignore[arg-type]
+            model_to_use="gemini-flash-latest",
+            api_key="test",
+            contents=["oi"],
+            gen_config=None,  # type: ignore[arg-type]
+            retry_delay_sec=0.0,
+        )
+        self.assertEqual(resp1, "OK_AFTER_RETRY")
+        self.assertEqual(model1, "gemini-flash-latest")
+        self.assertEqual(calls, ["gemini-flash-latest", "gemini-flash-latest"])
+        self.assertEqual(notes1, [])
+
+        # Cenario 2: 429 persiste apos retry -> tentativa pontual em gemini-flash-lite-latest sem alterar cfg
+        calls.clear()
+        cfg = AppConfig(gemini_model="gemini-flash-latest")
+        resp2, model2, notes2 = _call_gemini_with_resilience(
+            client=FakeClient("429_then_lite"),  # type: ignore[arg-type]
+            model_to_use=cfg.gemini_model,
+            api_key="test",
+            contents=["oi"],
+            gen_config=None,  # type: ignore[arg-type]
+            retry_delay_sec=0.0,
+        )
+        self.assertEqual(resp2, "OK_FROM_LITE")
+        self.assertEqual(model2, FALLBACK_LITE_MODEL)
+        self.assertEqual(calls, ["gemini-flash-latest", "gemini-flash-latest", FALLBACK_LITE_MODEL])
+        self.assertEqual(cfg.gemini_model, "gemini-flash-latest")  # Config salva inalterada
+        self.assertEqual(len(notes2), 1)
+        self.assertIn(FALLBACK_LITE_MODEL, notes2[0])
 
 
 if __name__ == "__main__":
