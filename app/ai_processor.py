@@ -137,38 +137,38 @@ _LEAKED_TECH_RE = re.compile(
     r"\s*\(?\b(?:highlight\s*=\s*(?:true|false)|usar\s+(?:items|lines)|metadata|footer_lines|unit_price|total_price)\b\)?",
     re.IGNORECASE,
 )
+_NON_LATIN_GLITCH_RE = re.compile(r"[\u0400-\u04FF\u0590-\u06FF\u0750-\u077F\u08A0-\u08FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]+.*$", re.DOTALL)
 _RECOVER_TOTAL_RE = re.compile(r"total_price[^0-9\-]*([\d.,]+)", re.IGNORECASE)
-_FIRST_MONEY_RE = re.compile(r"(?:R\$\s*)?[\d]+(?:[.,]\d+)*")
+_STRICT_MONEY_RE = re.compile(r"(?:R\$\s*)?-?\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?|(?:R\$\s*)?-?\d+(?:[.,]\d{1,4})?")
+_STRICT_QTY_RE = re.compile(r"-?\d+(?:[.,]\d{1,4})?(?:\s*[a-zA-Z]{1,4}\b)?")
 _COMPANY_HEADER_RE = re.compile(r"(?:cnpj\s*:|i\.e\.?\s*:|insc\.?\s*est|tel\s*:|@hotmail\.|@gmail\.|@outlook\.)", re.IGNORECASE)
 
 
 def _clean_leaked_tokens(text: Optional[str]) -> Optional[str]:
     if text is None:
         return None
-    cleaned = _LEAKED_TECH_RE.sub("", text).strip()
+    cleaned = _NON_LATIN_GLITCH_RE.sub("", text)
+    cleaned = _LEAKED_TECH_RE.sub("", cleaned).strip()
     return cleaned
 
 
 def _clean_money_field(raw: Optional[str]) -> Optional[str]:
-    """Recupera apenas o valor monetario limpo caso o LLM emita aspa curva e engula campos JSON."""
+    """Extrai estritamente o valor monetario limpo, descartando qualquer alucinacao ou lixo apos o numero."""
     if not raw or not raw.strip():
         return None
-    s = raw.strip()
-    # Se veio texto poluido por aspa curva (ex: '85,00”,\n "total_price": "85,00')
-    if any(ch in s for ch in ('"', "\u201c", "\u201d", "\n", "\r", "{", "}", ":")):
-        first_chunk = re.split(r'["\u201c\u201d\n\r{}]', s, maxsplit=1)[0].strip().rstrip(",")
-        m = _FIRST_MONEY_RE.search(first_chunk) or _FIRST_MONEY_RE.search(s)
-        return m.group(0).strip() if m else None
-    return s
+    s = _NON_LATIN_GLITCH_RE.sub("", raw.strip())
+    first_chunk = re.split(r'["\u201c\u201d\n\r{}]', s, maxsplit=1)[0].strip().rstrip(",")
+    m = _STRICT_MONEY_RE.search(first_chunk) or _STRICT_MONEY_RE.search(s)
+    return m.group(0).strip() if m else None
 
 
 def _clean_qty_field(raw: Optional[str]) -> Optional[str]:
     if not raw or not raw.strip():
         return None
-    s = raw.strip()
-    if any(ch in s for ch in ('"', "\u201c", "\u201d", "\n", "\r", "{", "}", ":")):
-        s = re.split(r'["\u201c\u201d\n\r{}]', s, maxsplit=1)[0].strip().rstrip(",")
-    return s or None
+    s = _NON_LATIN_GLITCH_RE.sub("", raw.strip())
+    first_chunk = re.split(r'["\u201c\u201d\n\r{}]', s, maxsplit=1)[0].strip().rstrip(",")
+    m = _STRICT_QTY_RE.search(first_chunk)
+    return m.group(0).strip() if m else None
 
 
 def sanitize_and_reconcile_receipt(

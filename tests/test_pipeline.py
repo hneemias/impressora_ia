@@ -150,6 +150,40 @@ class TestImpressoraIAPipeline(unittest.TestCase):
         self.assertTrue(any(l.startswith("1   2717") and l.endswith("85,00") for l in preview.splitlines()))
         self.assertTrue(any(l.startswith("2   532") and l.endswith("1.278,00") for l in preview.splitlines()))
 
+    def test_sanitize_strips_arabic_multilingual_token_hallucination_from_prices(self) -> None:
+        receipt = ReceiptDocument(
+            title="Ordem de Serviço",
+            sections=[
+                ReceiptSection(
+                    heading="PRODUTOS / SERVIÇOS",
+                    items=[
+                        ReceiptItem(
+                            code="2717",
+                            description="GABINETE PADRAO HAYOM",
+                            quantity="1,00",
+                            unit_price="85,00تاجير سيارات مع سائق في اسطنبول هي إحدى الخدمات",
+                            total_price=None,
+                        ),
+                        ReceiptItem(
+                            code="532",
+                            description="MEMORIA DDR4 8GB KINGSTON",
+                            quantity="2,00",
+                            unit_price="639,00تاجير سيارات مع سائق في اسطنبول",
+                            total_price=None,
+                        ),
+                    ],
+                )
+            ],
+        )
+        warnings: list[str] = []
+        sanitize_and_reconcile_receipt(receipt, [], warnings)
+        self.assertEqual(receipt.sections[0].items[0].unit_price, "85,00")
+        self.assertEqual(receipt.sections[0].items[1].unit_price, "639,00")
+        preview = render_preview_text(receipt, 48)
+        self.assertNotIn("اسطنبول", preview)
+        self.assertTrue(any(l.startswith("1   2717") and l.endswith("85,00") for l in preview.splitlines()))
+        self.assertTrue(any(l.startswith("2   532") and l.endswith("1.278,00") for l in preview.splitlines()))
+
     def test_tcp_spooler_receives_pdf_and_ignores_empty_probe(self) -> None:
         async def run_scenario() -> list[tuple[bytes, str, str]]:
             received: list[tuple[bytes, str, str]] = []

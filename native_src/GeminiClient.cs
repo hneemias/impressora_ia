@@ -211,12 +211,20 @@ namespace ImpressoraIA
             @"\s*\(?\b(?:highlight\s*=\s*(?:true|false)|usar\s+(?:items|lines)|metadata|footer_lines|unit_price|total_price)\b\)?",
             RegexOptions.IgnoreCase | RegexOptions.Compiled
         );
+        private static readonly Regex NonLatinGlitchRegex = new Regex(
+            @"[\u0400-\u04FF\u0590-\u06FF\u0750-\u077F\u08A0-\u08FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]+.*$",
+            RegexOptions.Singleline | RegexOptions.Compiled
+        );
         private static readonly Regex RecoverTotalRegex = new Regex(
             @"total_price[^0-9\-]*([\d.,]+)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled
         );
-        private static readonly Regex FirstMoneyRegex = new Regex(
-            @"(?:R\$\s*)?[\d]+(?:[.,]\d+)*",
+        private static readonly Regex StrictMoneyRegex = new Regex(
+            @"(?:R\$\s*)?-?\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?|(?:R\$\s*)?-?\d+(?:[.,]\d{1,4})?",
+            RegexOptions.Compiled
+        );
+        private static readonly Regex StrictQtyRegex = new Regex(
+            @"-?\d+(?:[.,]\d{1,4})?(?:\s*[a-zA-Z]{1,4}\b)?",
             RegexOptions.Compiled
         );
         private static readonly Regex CompanyHeaderRegex = new Regex(
@@ -227,39 +235,27 @@ namespace ImpressoraIA
         private static string CleanLeakedTokens(string text)
         {
             if (text == null) return null;
-            return LeakedTechRegex.Replace(text, "").Trim();
-        }
-
-        private static bool HasJsonCorruption(string s)
-        {
-            return s.IndexOf('"') >= 0 || s.IndexOf('\u201c') >= 0 || s.IndexOf('\u201d') >= 0 ||
-                   s.IndexOf('\n') >= 0 || s.IndexOf('\r') >= 0 || s.IndexOf('{') >= 0 ||
-                   s.IndexOf('}') >= 0 || s.IndexOf(':') >= 0;
+            string cleaned = NonLatinGlitchRegex.Replace(text, "");
+            return LeakedTechRegex.Replace(cleaned, "").Trim();
         }
 
         private static string CleanMoneyField(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return null;
-            string s = raw.Trim();
-            if (HasJsonCorruption(s))
-            {
-                string firstChunk = Regex.Split(s, "[\"\\u201c\\u201d\\n\\r{}]")[0].Trim().TrimEnd(',');
-                var m = FirstMoneyRegex.Match(firstChunk);
-                if (!m.Success) m = FirstMoneyRegex.Match(s);
-                return m.Success ? m.Value.Trim() : null;
-            }
-            return s;
+            string s = NonLatinGlitchRegex.Replace(raw.Trim(), "");
+            string firstChunk = Regex.Split(s, "[\"\\u201c\\u201d\\n\\r{}]")[0].Trim().TrimEnd(',');
+            var m = StrictMoneyRegex.Match(firstChunk);
+            if (!m.Success) m = StrictMoneyRegex.Match(s);
+            return m.Success ? m.Value.Trim() : null;
         }
 
         private static string CleanQtyField(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return null;
-            string s = raw.Trim();
-            if (HasJsonCorruption(s))
-            {
-                s = Regex.Split(s, "[\"\\u201c\\u201d\\n\\r{}]")[0].Trim().TrimEnd(',');
-            }
-            return string.IsNullOrEmpty(s) ? null : s;
+            string s = NonLatinGlitchRegex.Replace(raw.Trim(), "");
+            string firstChunk = Regex.Split(s, "[\"\\u201c\\u201d\\n\\r{}]")[0].Trim().TrimEnd(',');
+            var m = StrictQtyRegex.Match(firstChunk);
+            return m.Success ? m.Value.Trim() : null;
         }
 
         private static string FormatDecodedQrBlock(List<string> decodedQrs)
