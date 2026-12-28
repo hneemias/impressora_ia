@@ -65,6 +65,46 @@ class TestImpressoraIAPipeline(unittest.TestCase):
         self.assertIn(example.title, prompt)
         self.assertIn("Data/Hora", prompt)
 
+    def test_item_first_line_has_qty_code_desc_and_price(self) -> None:
+        receipt = ReceiptDocument(
+            title="ELETROTECH ACCESSORY",
+            sections=[
+                ReceiptSection(
+                    heading="PRODUTOS E SERVIÇOS",
+                    items=[
+                        ReceiptItem(
+                            code="GB1751",
+                            description="GABINETE PADRAO S/ FONTE HAYOM PRETO VIDRO TEMPERADO",
+                            quantity="1,00",
+                            unit_price="85,00",
+                            total_price=None,
+                        ),
+                        ReceiptItem(
+                            code="2058",
+                            description="MEMORIA DDR4 8GB 3200MHZ KINGSTON",
+                            quantity="2,00",
+                            unit_price="639,00",
+                            total_price=None,
+                        ),
+                    ],
+                )
+            ],
+            qr_code="00020126580014BR.GOV.BCB.PIX...",
+        )
+        preview = render_preview_text(receipt, chars_per_line=48)
+        lines = preview.splitlines()
+        # Deve exibir qtd + codigo + inicio nome + preco na 1a linha
+        line_gb = next(l for l in lines if "GB1751" in l)
+        self.assertTrue(line_gb.startswith("1   GB1751 "))
+        self.assertTrue(line_gb.endswith("85,00"))
+        self.assertLessEqual(len(line_gb), 48)
+        # Deve calcular 2 x 639,00 = 1.278,00 na 1a linha
+        line_mem = next(l for l in lines if "2058" in l)
+        self.assertTrue(line_mem.startswith("2   2058 "))
+        self.assertTrue(line_mem.endswith("1.278,00"))
+        # QR Code truncado com '...' NAO pode ser renderizado
+        self.assertNotIn("[ QR CODE ]", preview)
+
     def test_tcp_spooler_receives_pdf_and_ignores_empty_probe(self) -> None:
         async def run_scenario() -> list[tuple[bytes, str, str]]:
             received: list[tuple[bytes, str, str]] = []

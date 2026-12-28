@@ -436,6 +436,18 @@ async def api_save_generated_profile(payload: SaveGeneratedProfileRequest) -> di
     }
 
 
+@app.post("/api/preview/render")
+async def api_render_preview(payload: PrintDraftRequest) -> dict[str, Any]:
+    """Renderiza o texto de preview termico para qualquer ReceiptDocument (ex: molde fixado)."""
+    cfg = load_config()
+    return {
+        "ok": True,
+        "preview_text": render_preview_text(payload.receipt, cfg.chars_per_line),
+        "chars_per_line": cfg.chars_per_line,
+        "paper_width_mm": cfg.paper_width_mm,
+    }
+
+
 @app.post("/api/preview/print-draft")
 async def api_print_draft(payload: PrintDraftRequest) -> dict[str, Any]:
     """Permite imprimir um rascunho de layout direto na impressora termica para validar no papel."""

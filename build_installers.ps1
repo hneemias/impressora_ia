@@ -8,9 +8,15 @@ if (-not (Test-Path $csc)) {
     throw "Compilador csc.exe (.NET Framework 4.x) nao encontrado em $csc"
 }
 
+$zxingDll = "build_assets\lib\zxing.dll"
+if (-not (Test-Path $zxingDll)) {
+    throw "Biblioteca ZXing.Net nao encontrada em $zxingDll"
+}
+
 $sources = (Get-ChildItem "native_src\*.cs" | ForEach-Object { $_.FullName })
-& $csc /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /win32icon:build_assets\app.ico /out:build_output\ImpressoraIA.exe /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll $sources
+& $csc /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /win32icon:build_assets\app.ico /out:build_output\ImpressoraIA.exe /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:$zxingDll $sources
 if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar ImpressoraIA.exe" }
+Copy-Item $zxingDll "build_output\zxing.dll" -Force
 
 $isccCandidates = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",

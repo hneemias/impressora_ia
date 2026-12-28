@@ -464,7 +464,29 @@
                         <strong id="profile-reference-title">Layout Fixado (Molde Obrigatório)</strong>
                         <div class="muted" id="profile-reference-summary">Nenhum layout fixado. Abra uma impressão aprovada na aba "Fila &amp; Preview" e clique em "Fixar Padrão".</div>
                       </div>
-                      <button class="btn btn-danger-ghost btn-sm hidden" type="button" id="btn-unpin-profile">Remover Molde</button>
+                      <div class="card-actions">
+                        <button class="btn btn-secondary btn-sm hidden" type="button" id="btn-toggle-ref-viewer">Visualizar Molde</button>
+                        <button class="btn btn-danger-ghost btn-sm hidden" type="button" id="btn-unpin-profile">Remover Molde</button>
+                      </div>
+                    </div>
+
+                    <div class="reference-viewer hidden" id="profile-reference-viewer">
+                      <div class="subtabs-bar" style="margin-top: 12px;">
+                        <div class="subtabs" role="tablist">
+                          <button class="subtab active" data-ref-subtab="paper" type="button" role="tab" aria-selected="true">Preview do Molde</button>
+                          <button class="subtab" data-ref-subtab="json" type="button" role="tab" aria-selected="false">JSON do Molde</button>
+                        </div>
+                      </div>
+                      <div class="ref-subtab-content active" id="ref-subtab-paper">
+                        <div class="thermal-stage">
+                          <div class="thermal-paper">
+                            <pre id="ref-thermal-pre"></pre>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="ref-subtab-content" id="ref-subtab-json">
+                        <pre class="json-viewer" id="ref-json-viewer"></pre>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -688,7 +710,7 @@
               <div class="about-specs">
                 <div class="spec-tile">
                   <span class="spec-label">Versão</span>
-                  <strong class="spec-value">1.0.0</strong>
+                  <strong class="spec-value">1.2.0</strong>
                 </div>
                 <div class="spec-tile">
                   <span class="spec-label">Compatibilidade</span>

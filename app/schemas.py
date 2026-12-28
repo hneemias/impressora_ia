@@ -11,6 +11,7 @@ class KeyValueField(BaseModel):
 
 
 class ReceiptItem(BaseModel):
+    code: Optional[str] = Field(default=None, description="Codigo/referencia do produto ou servico, se existir no documento")
     description: str = Field(description="Descricao do item ou produto/servico")
     quantity: Optional[str] = Field(default=None, description="Quantidade formatada (ex: 2, 1,5kg)")
     unit_price: Optional[str] = Field(default=None, description="Preco unitario formatado (ex: 15,00)")

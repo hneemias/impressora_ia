@@ -23,6 +23,7 @@ namespace ImpressoraIA
 
     public class ReceiptItem
     {
+        public string code { get; set; }
         public string description { get; set; }
         public string quantity { get; set; }
         public string unit_price { get; set; }

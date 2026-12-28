@@ -538,6 +538,27 @@ namespace ImpressoraIA
                     return;
                 }
 
+                // Render preview text for any ReceiptDocument (ex: pinned template viewer)
+                if (method == "POST" && path == "/api/preview/render")
+                {
+                    var req = JsonHelper.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body));
+                    if (req == null || !req.ContainsKey("receipt") || req["receipt"] == null)
+                    {
+                        WriteError(stream, 400, "Documento inválido.");
+                        return;
+                    }
+                    var receipt = JsonHelper.Deserialize<ReceiptDocument>(JsonHelper.Serialize(req["receipt"]));
+                    var cfg = ConfigStore.Load();
+                    WriteJson(stream, 200, new Dictionary<string, object>
+                    {
+                        { "ok", true },
+                        { "preview_text", ThermalRenderer.RenderPreviewText(receipt, cfg.chars_per_line) },
+                        { "chars_per_line", cfg.chars_per_line },
+                        { "paper_width_mm", cfg.paper_width_mm }
+                    });
+                    return;
+                }
+
                 // Print draft
                 if (method == "POST" && path == "/api/preview/print-draft")
                 {

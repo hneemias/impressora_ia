@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+import re
 import textwrap
 import unicodedata
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Optional
 
 from app.schemas import AppConfig, KeyValueField, ReceiptDocument, ReceiptItem, ReceiptSection, TextLine, TotalRow
 
@@ -140,6 +142,168 @@ def _build_escpos_qr(data: str) -> bytes:
     return b"".join(parts)
 
 
+def _parse_br_num(raw: Optional[str]) -> Optional[Decimal]:
+    if not raw:
+        return None
+    cleaned = re.sub(r"[^\d,.\-]", "", raw.strip())
+    if not cleaned:
+        return None
+    if "," in cleaned and "." in cleaned:
+        if cleaned.rfind(",") > cleaned.rfind("."):
+            cleaned = cleaned.replace(".", "").replace(",", ".")
+        else:
+            cleaned = cleaned.replace(",", "")
+    elif "," in cleaned:
+        cleaned = cleaned.replace(",", ".")
+    try:
+        return Decimal(cleaned)
+    except InvalidOperation:
+        return None
+
+
+def _format_br_money(val: Decimal) -> str:
+    formatted = f"{val:,.2f}"
+    return formatted.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _format_compact_qty(raw: Optional[str]) -> str:
+    if not raw or not raw.strip():
+        return ""
+    text = raw.strip()
+    # Preserva unidades como "1,5kg"
+    if re.search(r"[a-zA-Z]", text):
+        return text
+    num = _parse_br_num(text)
+    if num is None:
+        return text
+    if num == num.to_integral_value():
+        return str(int(num))
+    s = f"{num.normalize():f}".replace(".", ",")
+    return s
+
+
+def _resolve_item_display_price(item: ReceiptItem) -> tuple[str, Optional[Decimal]]:
+    qty_num = _parse_br_num(item.quantity)
+    if item.total_price and item.total_price.strip():
+        return item.total_price.strip(), qty_num
+    if item.unit_price and item.unit_price.strip():
+        unit_num = _parse_br_num(item.unit_price)
+        if unit_num is not None and qty_num is not None and qty_num != Decimal("1"):
+            return _format_br_money(unit_num * qty_num), qty_num
+        return item.unit_price.strip(), qty_num
+    return "", qty_num
+
+
+def _wrap_first_and_rest(text: str, first_width: int, rest_width: int) -> list[str]:
+    """Quebra texto usando largura `first_width` na 1a linha e `rest_width` nas demais."""
+    words = text.split()
+    if not words:
+        return [""]
+    lines: list[str] = []
+    cur = ""
+    limit = max(8, first_width)
+
+    def push_line(line_text: str) -> None:
+        nonlocal limit
+        lines.append(line_text)
+        limit = max(8, rest_width)
+
+    for word in words:
+        if len(word) > limit:
+            if cur:
+                push_line(cur)
+                cur = ""
+            idx = 0
+            while idx < len(word):
+                chunk = word[idx : idx + limit]
+                idx += limit
+                if idx < len(word):
+                    push_line(chunk)
+                else:
+                    cur = chunk
+        elif not cur:
+            cur = word
+        elif len(cur) + 1 + len(word) <= limit:
+            cur = f"{cur} {word}"
+        else:
+            push_line(cur)
+            cur = word
+    if cur or not lines:
+        lines.append(cur)
+    return lines
+
+
+def _format_item_lines(item: ReceiptItem, width: int) -> list[str]:
+    """Formata um item com QTD + CODIGO + NOME (quebrado indentado) + VALOR na 1a linha."""
+    qty_str = _format_compact_qty(item.quantity)
+    price_str, qty_num = _resolve_item_display_price(item)
+
+    code_clean = (item.code or "").strip()
+    desc_clean = (item.description or "").strip()
+    if code_clean and not desc_clean.upper().startswith(code_clean.upper()):
+        full_desc = f"{code_clean} {desc_clean}".strip()
+    else:
+        full_desc = desc_clean
+
+    out: list[str] = []
+    if qty_str:
+        col_w = max(4, len(qty_str) + 1)
+        qty_prefix = qty_str.ljust(col_w)
+    else:
+        qty_prefix = ""
+
+    indent = " " * len(qty_prefix)
+    right_part = f" {price_str}" if price_str else ""
+    first_w = width - len(qty_prefix) - len(right_part)
+    rest_w = width - len(indent)
+
+    if first_w < 8 and price_str:
+        # Bobina muito estreita + valor enorme: fallback seguro
+        wrapped = _wrap_text(f"{qty_prefix}{full_desc}".strip(), width)
+        out.extend(wrapped[:-1])
+        out.extend(_format_lr_line(wrapped[-1], price_str, width))
+    else:
+        wrapped = _wrap_first_and_rest(full_desc, first_w, rest_w)
+        first_line = wrapped[0]
+        if price_str:
+            gap = max(1, width - len(qty_prefix) - len(first_line) - len(price_str))
+            out.append(f"{qty_prefix}{first_line}{' ' * gap}{price_str}")
+        else:
+            out.append(f"{qty_prefix}{first_line}")
+        for cont in wrapped[1:]:
+            out.append(f"{indent}{cont}")
+
+    # Se quantidade > 1 e existe preco unitario diferente do total, mostra detalhamento discreto
+    if (
+        qty_num is not None
+        and qty_num != Decimal("1")
+        and item.unit_price
+        and item.unit_price.strip()
+        and item.unit_price.strip() != price_str
+    ):
+        out.append(f"{indent}({qty_str} x {item.unit_price.strip()})")
+
+    # Detalhes extras (evita repetir o codigo se ja exibido antes do nome)
+    if item.details and item.details.strip():
+        det = item.details.strip()
+        if not (code_clean and det.lower().replace("código:", "").replace("codigo:", "").strip() == code_clean.lower()):
+            for det_line in _wrap_text(f"({det})", max(10, rest_w)):
+                out.append(f"{indent}{det_line}")
+
+    return out
+
+
+def _is_valid_qr_payload(qr: Optional[str]) -> bool:
+    if not qr or not qr.strip():
+        return False
+    t = qr.strip()
+    if "..." in t or "…" in t:
+        return False
+    if t.startswith("000201") and len(t) < 35:
+        return False
+    return True
+
+
 def render_preview_text(receipt: ReceiptDocument, chars_per_line: int = 48) -> str:
     """Renderiza uma pre-visualizacao fiel em texto monoespacado para o papel termico."""
     width = max(24, min(64, int(chars_per_line)))
@@ -169,21 +333,13 @@ def render_preview_text(receipt: ReceiptDocument, chars_per_line: int = 48) -> s
             out.append(sep_single)
 
         if section.items:
-            header_left = "ITEM / DESCRICAO"
+            has_qty = any(bool((it.quantity or "").strip()) for it in section.items)
+            header_left = "QTD DESCRICAO" if has_qty else "DESCRICAO"
             header_right = "VALOR"
             out.extend(_format_lr_line(header_left, header_right, width))
             out.append(sep_single)
-            for item_idx, item in enumerate(section.items, start=1):
-                desc = f"{item_idx:02d} {item.description}"
-                if item.quantity or item.unit_price:
-                    out.extend(_wrap_text(desc, width))
-                    qty_part = f"   {item.quantity or '1'} x {item.unit_price or ''}".rstrip(" x")
-                    out.extend(_format_lr_line(qty_part, item.total_price or "", width))
-                else:
-                    out.extend(_format_lr_line(desc, item.total_price or "", width))
-                if item.details:
-                    for det_line in _wrap_text(f"   ({item.details})", width):
-                        out.append(det_line)
+            for item in section.items:
+                out.extend(_format_item_lines(item, width))
 
         if section.lines:
             for line_obj in section.lines:
@@ -205,8 +361,9 @@ def render_preview_text(receipt: ReceiptDocument, chars_per_line: int = 48) -> s
             else:
                 out.extend(formatted)
 
-    # QR Code
-    if receipt.qr_code:
+    # QR Code (somente se valido e nao truncado)
+    if _is_valid_qr_payload(receipt.qr_code):
+        assert receipt.qr_code is not None
         out.append("")
         out.append(_align_preview("[ QR CODE ]", width, "center"))
         short_qr = receipt.qr_code if len(receipt.qr_code) <= width else receipt.qr_code[: width - 3] + "..."
@@ -285,26 +442,16 @@ def render_escpos(receipt: ReceiptDocument, cfg: AppConfig) -> bytes:
             buf.extend(encode_thermal(sep_single, encoding))
 
         if section.items:
+            has_qty = any(bool((it.quantity or "").strip()) for it in section.items)
             buf.extend(CMD_BOLD_ON)
-            for row in _format_lr_line("ITEM / DESCRICAO", "VALOR", width):
+            for row in _format_lr_line("QTD DESCRICAO" if has_qty else "DESCRICAO", "VALOR", width):
                 buf.extend(encode_thermal(row + "\n", encoding))
             buf.extend(CMD_BOLD_OFF)
             buf.extend(encode_thermal(sep_single, encoding))
 
-            for item_idx, item in enumerate(section.items, start=1):
-                desc = f"{item_idx:02d} {item.description}"
-                if item.quantity or item.unit_price:
-                    for row in _wrap_text(desc, width):
-                        buf.extend(encode_thermal(row + "\n", encoding))
-                    qty_part = f"   {item.quantity or '1'} x {item.unit_price or ''}".rstrip(" x")
-                    for row in _format_lr_line(qty_part, item.total_price or "", width):
-                        buf.extend(encode_thermal(row + "\n", encoding))
-                else:
-                    for row in _format_lr_line(desc, item.total_price or "", width):
-                        buf.extend(encode_thermal(row + "\n", encoding))
-                if item.details:
-                    for det_line in _wrap_text(f"   ({item.details})", width):
-                        buf.extend(encode_thermal(det_line + "\n", encoding))
+            for item in section.items:
+                for row in _format_item_lines(item, width):
+                    buf.extend(encode_thermal(row + "\n", encoding))
 
         if section.lines:
             for line_obj in section.lines:
@@ -334,8 +481,9 @@ def render_escpos(receipt: ReceiptDocument, cfg: AppConfig) -> bytes:
                 for line in _format_lr_line(row.label, row.value, width):
                     buf.extend(encode_thermal(line + "\n", encoding))
 
-    # QR Code
-    if receipt.qr_code:
+    # QR Code (somente se valido e nao truncado)
+    if _is_valid_qr_payload(receipt.qr_code):
+        assert receipt.qr_code is not None
         buf.extend(b"\n")
         buf.extend(_build_escpos_qr(receipt.qr_code))
 

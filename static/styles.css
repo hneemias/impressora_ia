@@ -1185,13 +1185,21 @@ body {
 }
 
 .subtab-content,
-.creator-subtab-content {
+.creator-subtab-content,
+.ref-subtab-content {
   display: none;
 }
 
 .subtab-content.active,
-.creator-subtab-content.active {
+.creator-subtab-content.active,
+.ref-subtab-content.active {
   display: block;
+}
+
+.reference-viewer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
 }
 
 /* Thermal Stage (Bancada técnica com papel térmico de alto contraste) */

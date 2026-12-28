@@ -1,5 +1,5 @@
 #define MyAppName "Impressora IA"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Hneemias Souza Barbosa"
 #define MyAppEmail "hneemias.barbosa@gmail.com"
 #define MyAppExeName "ImpressoraIA.exe"
@@ -36,6 +36,7 @@ Name: "installprinter"; Description: "Instalar e configurar a impressora virtual
 
 [Files]
 Source: "..\build_output\ImpressoraIA.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build_output\zxing.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\static\*"; DestDir: "{app}\static"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\build_assets\gs_win32\*"; DestDir: "{app}\gs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts_win7\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs

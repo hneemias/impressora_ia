@@ -10,6 +10,7 @@ import httpx
 from google import genai
 from google.genai import types
 
+from app.qr_extractor import extract_qr_codes, is_truncated_or_invalid_qr, pick_best_qr
 from app.schemas import AppConfig, GeneratedProfileDraft, PromptProfile, ReceiptDocument
 
 logger = logging.getLogger(__name__)
@@ -116,14 +117,66 @@ SYSTEM_INSTRUCTIONS = """Você é um especialista em conversão de relatórios d
 REGRAS CRÍTICAS:
 1. FIDELIDADE NUMÉRICA ABSOLUTA: Nunca invente, altere, omita dígitos ou erre quantidades, valores unitários, subtotais, descontos, totais, CNPJs, datas ou códigos.
 2. ADAPTAÇÃO PARA BOBINA TÉRMICA: Transforme tabelas largas de A4 em estrutura clara e enxuta para papel estreito. Remova cabeçalhos repetidos de página A4, rodapés genéricos de "Página 1 de 1" e bordas decorativas.
-3. ESTRUTURA LIMPA:
-   - Preencha `title` com o título principal conciso.
-   - Use `metadata` para campos curtos de cabeçalho (Pedido, Data, Cliente, Pagamento, etc.).
-   - Use `sections[].items` sempre que houver lista de produtos/serviços/lançamentos com quantidade/preço.
-   - Use `sections[].lines` para blocos textuais, observações, endereços ou resumos.
-   - Use `totals` para o resumo financeiro final, marcando o total principal com `highlight=true`.
-   - Só preencha `qr_code` se houver um código Pix/URL/Chave de acesso explícita para QR Code no documento ou se o usuário pedir explicitamente.
-4. Responda sempre em Português do Brasil, mantendo os dados originais intactos."""
+3. ORGANIZAÇÃO DO CONTEÚDO:
+   - Título principal: nome da empresa emissora (ou tipo de documento, conforme o perfil).
+   - Subtítulo: dados da empresa emissora (endereço, CNPJ, Inscrição Estadual, telefones). NUNCA coloque endereço/CNPJ/telefone da empresa no meio das seções de produtos ou serviços.
+   - Campos de cabeçalho: dados essenciais como Número, Data/Hora, Colaborador, Cliente, CPF/CNPJ, Endereço do cliente, Telefone, Situação, Equipamento.
+   - Produtos e serviços: sempre preencha o código do produto (quando existir no documento), a descrição, a quantidade, o preço unitário e o valor total do item (nunca deixe o valor total vazio se o preço estiver no documento).
+   - Blocos de texto livre (como observações ou forma de pagamento): mantenha limpos e separados da lista de produtos.
+   - Resumo financeiro: liste os totais e marque o total final como destaque.
+4. QR CODE (REGRA RÍGIDA):
+   - NUNCA invente, adivinhe ou resuma um código Pix/QR Code usando reticências ("...").
+   - Se o sistema informar um bloco "QR CODES DECODIFICADOS DO DOCUMENTO", copie o código EXATAMENTE caractere por caractere para o campo de QR Code.
+   - Se o documento NÃO tiver QR Code real nem código copia-e-cola completo em texto, deixe o campo de QR Code nulo.
+5. PROIBIÇÃO DE VAZAMENTO TÉCNICO:
+   - NUNCA escreva nomes internos de variáveis ou campos do JSON (como title, subtitle, metadata, sections, items, lines, totals, highlight, highlight=true, footer_lines, qr_code, unit_price, total_price) dentro dos textos visíveis do cupom.
+6. Responda sempre em Português do Brasil, mantendo os dados originais intactos."""
+
+
+_LEAKED_TECH_RE = re.compile(
+    r"\s*\(?\b(?:highlight\s*=\s*(?:true|false)|usar\s+(?:items|lines)|metadata|footer_lines|unit_price|total_price)\b\)?",
+    re.IGNORECASE,
+)
+
+
+def _clean_leaked_tokens(text: Optional[str]) -> Optional[str]:
+    if text is None:
+        return None
+    cleaned = _LEAKED_TECH_RE.sub("", text).strip()
+    return cleaned
+
+
+def sanitize_and_reconcile_receipt(
+    receipt: ReceiptDocument,
+    decoded_qrs: list[str],
+    warnings: list[str],
+) -> None:
+    """Remove eventuais vazamentos tecnicos e garante integridade absoluta do QR Code."""
+    receipt.title = _clean_leaked_tokens(receipt.title) or receipt.title
+    if receipt.subtitle:
+        receipt.subtitle = _clean_leaked_tokens(receipt.subtitle)
+    for field in receipt.metadata:
+        field.label = _clean_leaked_tokens(field.label) or field.label
+        field.value = _clean_leaked_tokens(field.value) or field.value
+    for sec in receipt.sections:
+        if sec.heading:
+            sec.heading = _clean_leaked_tokens(sec.heading)
+        for line in sec.lines:
+            line.text = _clean_leaked_tokens(line.text) or ""
+    for row in receipt.totals:
+        row.label = _clean_leaked_tokens(row.label) or row.label
+    receipt.footer_lines = [_clean_leaked_tokens(fl) or "" for fl in receipt.footer_lines]
+
+    best_real_qr = pick_best_qr(decoded_qrs)
+    if best_real_qr:
+        # Sempre prioriza o payload real decodificado do PDF/imagem (100% fiel, CRC16 intacto)
+        if not receipt.qr_code or is_truncated_or_invalid_qr(receipt.qr_code) or receipt.qr_code.strip() != best_real_qr:
+            receipt.qr_code = best_real_qr
+    elif receipt.qr_code and is_truncated_or_invalid_qr(receipt.qr_code):
+        receipt.qr_code = None
+        warnings.append(
+            "QR Code ignorado porque a IA tentou gerar um código truncado/incompleto e nenhum QR Code legível foi encontrado no documento."
+        )
 
 
 def _parse_br_decimal(raw: Optional[str]) -> Optional[Decimal]:
@@ -181,11 +234,11 @@ def build_layout_contract(example: ReceiptDocument) -> str:
     """Monta um contrato rigido + exemplo few-shot a partir de um ReceiptDocument aprovado."""
     meta_labels = [f.label for f in example.metadata]
     section_specs = [
-        f"{idx}. heading={s.heading!r} (usar {'items' if s.items else 'lines'})"
+        f"{idx}. {s.heading or 'Seção'} ({'tabela de produtos/serviços' if s.items else 'linhas de texto'})"
         for idx, s in enumerate(example.sections, start=1)
     ]
     total_specs = [
-        f"{t.label!r} (highlight={'true' if t.highlight else 'false'})"
+        f"{t.label}{' [DESTAQUE]' if t.highlight else ''}"
         for t in example.totals
     ]
 
@@ -195,24 +248,34 @@ def build_layout_contract(example: ReceiptDocument) -> str:
         "\n\n=== MODELO DE LAYOUT FIXADO (OBRIGATÓRIO SEGUIR RIGOROSAMENTE) ===\n"
         "O usuário aprovou e fixou o layout abaixo como PADRÃO OFICIAL deste perfil.\n"
         "REGRAS OBRIGATÓRIAS DE PADRONIZAÇÃO:\n"
-        f"- `title`: siga exatamente o mesmo padrão do exemplo (ex: {example.title!r} -> use o equivalente do documento atual, como o nome da empresa se o exemplo usa o nome da empresa).\n"
-        f"- `subtitle`: siga exatamente o mesmo formato do exemplo (ex: {example.subtitle!r}).\n"
-        f"- `metadata`: mantenha EXATAMENTE estes rótulos e nesta mesma ordem: {meta_labels}. Só omita um campo se ele realmente não existir no novo documento.\n"
-        "- `sections`: mantenha EXATAMENTE os mesmos títulos de seção, na mesma ordem e usando a mesma estrutura (`items` vs `lines`):\n"
+        f"- Título principal: siga exatamente o mesmo padrão do exemplo ({example.title!r}).\n"
+        f"- Subtítulo: siga exatamente o mesmo formato do exemplo ({example.subtitle!r}).\n"
+        f"- Campos de cabeçalho: mantenha EXATAMENTE estes rótulos e nesta mesma ordem: {meta_labels}. Só omita um campo se ele realmente não existir no novo documento.\n"
+        "- Seções do corpo: mantenha EXATAMENTE os mesmos títulos e ordem:\n"
         + "\n".join(f"  {spec}" for spec in section_specs)
         + "\n"
-        f"- `totals`: mantenha EXATAMENTE os mesmos rótulos, na mesma ordem e destaque: {', '.join(total_specs)}.\n"
-        f"- `footer_lines`: siga exatamente o mesmo estilo do exemplo ({example.footer_lines!r}).\n"
-        "- IMPORTANTE: Copie APENAS a estrutura, rótulos e ordem do exemplo abaixo. TODOS os valores, nomes, datas, itens e números devem vir EXCLUSIVAMENTE do novo documento enviado agora!\n\n"
+        f"- Totais: mantenha EXATAMENTE os mesmos rótulos e ordem: {', '.join(total_specs)}.\n"
+        f"- Rodapé: siga exatamente o mesmo estilo do exemplo ({example.footer_lines!r}).\n"
+        "- IMPORTANTE: Copie APENAS a estrutura, rótulos e ordem. TODOS os valores, nomes, datas, itens, códigos e QR Code devem vir EXCLUSIVAMENTE do novo documento enviado agora! Nunca imprima palavras técnicas ou instruções no cupom.\n\n"
         f"EXEMPLO DE REFERÊNCIA (JSON):\n{example_json}\n"
         "=== FIM DO MODELO FIXADO ==="
     )
+
+
+def _format_decoded_qr_block(decoded_qrs: list[str]) -> str:
+    if not decoded_qrs:
+        return "\n\nQR CODES DECODIFICADOS DO DOCUMENTO: Nenhum QR Code em imagem foi detectado neste arquivo. Deixe o campo qr_code como null (a menos que exista um código completo legível em texto)."
+    lines = ["\n\nQR CODES DECODIFICADOS DO DOCUMENTO (DADOS REAIS EXTRAÍDOS DA IMAGEM — USE EXATAMENTE SEM TRUNCAR):"]
+    for idx, val in enumerate(decoded_qrs, start=1):
+        lines.append(f"  QR #{idx}: {val}")
+    return "\n".join(lines)
 
 
 def build_user_prompt(
     cfg: AppConfig,
     profile: PromptProfile,
     custom_instructions: Optional[str] = None,
+    decoded_qrs: Optional[list[str]] = None,
 ) -> str:
     instructions_text = (custom_instructions or profile.instructions).strip()
     prompt = (
@@ -222,6 +285,7 @@ def build_user_prompt(
     )
     if profile.reference_example is not None:
         prompt += build_layout_contract(profile.reference_example)
+    prompt += _format_decoded_qr_block(decoded_qrs or [])
     prompt += "\n\nAnalise o documento anexo e retorne o JSON estruturado pronto para impressão térmica."
     return prompt
 
@@ -240,9 +304,10 @@ def process_document_with_gemini(
         )
 
     started = time.perf_counter()
+    decoded_qrs = extract_qr_codes(raw_bytes, mime_type)
     client = genai.Client(api_key=cfg.gemini_api_key.strip())
 
-    user_prompt = build_user_prompt(cfg, profile, custom_instructions)
+    user_prompt = build_user_prompt(cfg, profile, custom_instructions, decoded_qrs=decoded_qrs)
 
     contents: list[object] = [user_prompt]
 
@@ -303,6 +368,7 @@ def process_document_with_gemini(
         raise RuntimeError("O Gemini retornou uma resposta vazia.")
 
     warnings = validate_receipt_numbers(receipt)
+    sanitize_and_reconcile_receipt(receipt, decoded_qrs, warnings)
     if fallback_warning:
         warnings.insert(0, fallback_warning)
     logger.info(
@@ -373,15 +439,16 @@ REGRAS:
    - Se houver '2ª via' duplicada na mesma página A4, instrua para gerar apenas 1 via limpa (salvo se o usuário pedir 2 vias).
    - Omita campos vazios ou quebrados (ex: 'Tel.: () -').
    - Remova rodapés genéricos de paginação ('Página 1 de 1') e espaços excessivos.
-3. Crie `instructions` claras, em tópicos, especificando:
-   - O que vai em `title` e `subtitle`
-   - Quais campos exatos vão em `metadata` e em qual ordem
-   - Quais seções criar (`sections`) e se usam `items` ou `lines`
-   - Quais linhas vão em `totals` e qual deve ter `highlight=true`
-   - O que vai em `footer_lines` (ex: linha de assinatura, observações)
-   - Regra de fidelidade numérica absoluta (nunca alterar valores, datas ou códigos).
-   - IMPORTANTE: As `instructions` devem ser REUTILIZÁVEIS para qualquer documento futuro desse tipo (não cite nomes de clientes específicos nas instruções).
-4. Preencha `reference_example` com o `ReceiptDocument` perfeito extraído do documento modelo enviado agora, com 100% de fidelidade aos dados originais dele.
+   - Dados da empresa emissora (endereço, CNPJ, IE, telefone) ficam apenas no cabeçalho do topo, NUNCA no meio dos produtos.
+3. Escreva as instruções em português natural e claro (em tópicos), SEM usar nomes técnicos de variáveis JSON (não escreva palavras como metadata, sections, items, lines, totals, highlight=true, footer_lines, qr_code nas instruções!). Descreva em português simples:
+   - O que vai no topo/cabeçalho
+   - Quais campos de identificação incluir e em qual ordem
+   - Quais seções criar (produtos/serviços sempre com código antes do nome quando existir, quantidade, valor unitário e valor total)
+   - Quais totais destacar no final e o que vai no rodapé (observações, assinatura, QR Code se presente)
+   - Fidelidade numérica absoluta e reutilização para qualquer documento futuro desse tipo (sem citar nomes de clientes específicos).
+4. Preencha o modelo de exemplo com os dados reais do documento enviado agora:
+   - Em cada item de produto/serviço, preencha código (se houver), descrição, quantidade, preço unitário e valor total.
+   - Para QR Code, use APENAS o texto real fornecido em "QR CODES DECODIFICADOS DO DOCUMENTO" (nunca invente ou trunque com "...").
 5. Responda sempre em Português do Brasil."""
 
 
@@ -398,6 +465,7 @@ def generate_profile_from_document(
         )
 
     started = time.perf_counter()
+    decoded_qrs = extract_qr_codes(raw_bytes, mime_type)
     client = genai.Client(api_key=cfg.gemini_api_key.strip())
 
     goal_block = (
@@ -407,8 +475,9 @@ def generate_profile_from_document(
     )
     prompt = (
         f"LARGURA DA BOBINA TÉRMICA: {cfg.paper_width_mm}mm ({cfg.chars_per_line} caracteres por linha)\n"
-        f"{goal_block}\n"
-        "Analise o documento anexo e retorne o perfil completo (`name`, `description`, `instructions` e `reference_example`)."
+        f"{goal_block}"
+        f"{_format_decoded_qr_block(decoded_qrs)}\n\n"
+        "Analise o documento anexo e retorne o perfil completo."
     )
 
     contents: list[object] = [prompt]
@@ -463,6 +532,7 @@ def generate_profile_from_document(
         raise RuntimeError("O Gemini retornou uma resposta vazia ao gerar o layout.")
 
     warnings = validate_receipt_numbers(draft.reference_example)
+    sanitize_and_reconcile_receipt(draft.reference_example, decoded_qrs, warnings)
     if fallback_warning:
         warnings.insert(0, fallback_warning)
     logger.info("Layout/Perfil gerado via Gemini (%s) em %dms: '%s'", model_to_use, duration_ms, draft.name)

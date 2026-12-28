@@ -16,14 +16,20 @@ namespace ImpressoraIA
             "REGRAS CRÍTICAS:\n" +
             "1. FIDELIDADE NUMÉRICA ABSOLUTA: Nunca invente, altere, omita dígitos ou erre quantidades, valores unitários, subtotais, descontos, totais, CNPJs, datas ou códigos.\n" +
             "2. ADAPTAÇÃO PARA BOBINA TÉRMICA: Transforme tabelas largas de A4 em estrutura clara e enxuta para papel estreito. Remova cabeçalhos repetidos de página A4, rodapés genéricos de 'Página 1 de 1' e bordas decorativas.\n" +
-            "3. ESTRUTURA LIMPA:\n" +
-            "   - Preencha `title` com o título principal conciso.\n" +
-            "   - Use `metadata` para campos curtos de cabeçalho (Pedido, Data, Cliente, Pagamento, etc.).\n" +
-            "   - Use `sections[].items` sempre que houver lista de produtos/serviços/lançamentos com quantidade/preço.\n" +
-            "   - Use `sections[].lines` para blocos textuais, observações, endereços ou resumos.\n" +
-            "   - Use `totals` para o resumo financeiro final, marcando o total principal com `highlight=true`.\n" +
-            "   - Só preencha `qr_code` se houver um código Pix/URL/Chave de acesso explícita para QR Code no documento ou se o usuário pedir explicitamente.\n" +
-            "4. Responda sempre em Português do Brasil, mantendo os dados originais intactos.";
+            "3. ORGANIZAÇÃO DO CONTEÚDO:\n" +
+            "   - Título principal: nome da empresa emissora (ou tipo de documento, conforme o perfil).\n" +
+            "   - Subtítulo: dados da empresa emissora (endereço, CNPJ, Inscrição Estadual, telefones). NUNCA coloque endereço/CNPJ/telefone da empresa no meio das seções de produtos ou serviços.\n" +
+            "   - Campos de cabeçalho: dados essenciais como Número, Data/Hora, Colaborador, Cliente, CPF/CNPJ, Endereço do cliente, Telefone, Situação, Equipamento.\n" +
+            "   - Produtos e serviços: sempre preencha o código do produto (quando existir no documento), a descrição, a quantidade, o preço unitário e o valor total do item (nunca deixe o valor total vazio se o preço estiver no documento).\n" +
+            "   - Blocos de texto livre (como observações ou forma de pagamento): mantenha limpos e separados da lista de produtos.\n" +
+            "   - Resumo financeiro: liste os totais e marque o total final como destaque.\n" +
+            "4. QR CODE (REGRA RÍGIDA):\n" +
+            "   - NUNCA invente, adivinhe ou resuma um código Pix/QR Code usando reticências ('...').\n" +
+            "   - Se o sistema informar um bloco 'QR CODES DECODIFICADOS DO DOCUMENTO', copie o código EXATAMENTE caractere por caractere.\n" +
+            "   - Se o documento NÃO tiver QR Code real nem código copia-e-cola completo em texto, deixe o campo de QR Code nulo.\n" +
+            "5. PROIBIÇÃO DE VAZAMENTO TÉCNICO:\n" +
+            "   - NUNCA escreva nomes internos de variáveis ou campos do JSON (como title, subtitle, metadata, sections, items, lines, totals, highlight, highlight=true, footer_lines, qr_code, unit_price, total_price) dentro dos textos visíveis do cupom.\n" +
+            "6. Responda sempre em Português do Brasil, mantendo os dados originais intactos.";
 
         private const string ProfileArchitectSystem =
             "Você é um arquiteto de layouts para impressoras térmicas (80mm / 58mm).\n" +
@@ -34,8 +40,9 @@ namespace ImpressoraIA
             "   - Se houver '2ª via' duplicada na mesma página A4, instrua para gerar apenas 1 via limpa (salvo se o usuário pedir 2 vias).\n" +
             "   - Omita campos vazios ou quebrados (ex: 'Tel.: () -').\n" +
             "   - Remova rodapés genéricos de paginação ('Página 1 de 1') e espaços excessivos.\n" +
-            "3. Crie `instructions` claras, em tópicos, especificando o que vai em `title`, `subtitle`, `metadata`, `sections`, `totals` e `footer_lines`, mantendo a regra de fidelidade numérica absoluta. As `instructions` devem ser REUTILIZÁVEIS para qualquer documento futuro desse tipo.\n" +
-            "4. Preencha `reference_example` com o `ReceiptDocument` perfeito extraído do documento modelo enviado agora, com 100% de fidelidade aos dados originais dele.\n" +
+            "   - Dados da empresa emissora (endereço, CNPJ, IE, telefone) ficam apenas no cabeçalho do topo, NUNCA no meio dos produtos.\n" +
+            "3. Escreva as instruções em português natural e claro (em tópicos), SEM usar nomes técnicos de variáveis JSON (não escreva palavras como metadata, sections, items, lines, totals, highlight=true, footer_lines, qr_code nas instruções!). Descreva em português simples o que vai no topo, nos dados de identificação, nos produtos/serviços (com código antes do nome quando existir, quantidade, valor unitário e valor total), nos totais e no rodapé.\n" +
+            "4. Preencha o modelo de exemplo com os dados reais do documento enviado agora, preenchendo código, descrição, quantidade, preço unitário e valor total de cada item. Para QR Code, use APENAS o texto real fornecido em 'QR CODES DECODIFICADOS DO DOCUMENTO' (nunca invente ou trunque com '...').\n" +
             "5. Responda sempre em Português do Brasil.";
 
         private static Dictionary<string, object> BuildReceiptSchema()
@@ -95,6 +102,7 @@ namespace ImpressoraIA
                                                                 {
                                                                     "properties", new Dictionary<string, object>
                                                                     {
+                                                                        { "code", new Dictionary<string, object> { { "type", "STRING" }, { "nullable", true } } },
                                                                         { "description", new Dictionary<string, object> { { "type", "STRING" } } },
                                                                         { "quantity", new Dictionary<string, object> { { "type", "STRING" }, { "nullable", true } } },
                                                                         { "unit_price", new Dictionary<string, object> { { "type", "STRING" }, { "nullable", true } } },
@@ -187,6 +195,83 @@ namespace ImpressoraIA
             };
         }
 
+        private static readonly Regex LeakedTechRegex = new Regex(
+            @"\s*\(?\b(?:highlight\s*=\s*(?:true|false)|usar\s+(?:items|lines)|metadata|footer_lines|unit_price|total_price)\b\)?",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
+        );
+
+        private static string CleanLeakedTokens(string text)
+        {
+            if (text == null) return null;
+            return LeakedTechRegex.Replace(text, "").Trim();
+        }
+
+        private static string FormatDecodedQrBlock(List<string> decodedQrs)
+        {
+            if (decodedQrs == null || decodedQrs.Count == 0)
+            {
+                return "\n\nQR CODES DECODIFICADOS DO DOCUMENTO: Nenhum QR Code em imagem foi detectado neste arquivo. Deixe o campo de QR Code nulo (a menos que exista um código completo legível em texto).";
+            }
+            var sb = new StringBuilder();
+            sb.Append("\n\nQR CODES DECODIFICADOS DO DOCUMENTO (DADOS REAIS EXTRAÍDOS DA IMAGEM — USE EXATAMENTE SEM TRUNCAR):");
+            for (int i = 0; i < decodedQrs.Count; i++)
+                sb.AppendFormat("\n  QR #{0}: {1}", i + 1, decodedQrs[i]);
+            return sb.ToString();
+        }
+
+        private static void SanitizeAndReconcileReceipt(ReceiptDocument receipt, List<string> decodedQrs, List<string> warnings)
+        {
+            if (receipt == null) return;
+            receipt.title = CleanLeakedTokens(receipt.title) ?? receipt.title;
+            if (receipt.subtitle != null) receipt.subtitle = CleanLeakedTokens(receipt.subtitle);
+            if (receipt.metadata != null)
+            {
+                foreach (var f in receipt.metadata)
+                {
+                    f.label = CleanLeakedTokens(f.label) ?? f.label;
+                    f.value = CleanLeakedTokens(f.value) ?? f.value;
+                }
+            }
+            if (receipt.sections != null)
+            {
+                foreach (var s in receipt.sections)
+                {
+                    if (s.heading != null) s.heading = CleanLeakedTokens(s.heading);
+                    if (s.lines != null)
+                    {
+                        foreach (var l in s.lines)
+                            l.text = CleanLeakedTokens(l.text) ?? "";
+                    }
+                }
+            }
+            if (receipt.totals != null)
+            {
+                foreach (var t in receipt.totals)
+                    t.label = CleanLeakedTokens(t.label) ?? t.label;
+            }
+            if (receipt.footer_lines != null)
+            {
+                for (int i = 0; i < receipt.footer_lines.Count; i++)
+                    receipt.footer_lines[i] = CleanLeakedTokens(receipt.footer_lines[i]) ?? "";
+            }
+
+            string bestRealQr = QrCodeExtractor.PickBestQr(decodedQrs);
+            if (!string.IsNullOrEmpty(bestRealQr))
+            {
+                if (string.IsNullOrWhiteSpace(receipt.qr_code) ||
+                    QrCodeExtractor.IsTruncatedOrInvalidQr(receipt.qr_code) ||
+                    receipt.qr_code.Trim() != bestRealQr)
+                {
+                    receipt.qr_code = bestRealQr;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(receipt.qr_code) && QrCodeExtractor.IsTruncatedOrInvalidQr(receipt.qr_code))
+            {
+                receipt.qr_code = null;
+                warnings.Add("QR Code ignorado porque a IA tentou gerar um código truncado/incompleto e nenhum QR Code legível foi encontrado no documento.");
+            }
+        }
+
         public static string BuildLayoutContract(ReceiptDocument example)
         {
             var metaLabels = new List<string>();
@@ -200,15 +285,15 @@ namespace ImpressoraIA
                 for (int i = 0; i < example.sections.Count; i++)
                 {
                     var s = example.sections[i];
-                    string kind = (s.items != null && s.items.Count > 0) ? "items" : "lines";
-                    secSpecs.Add(string.Format("  {0}. heading='{1}' (usar {2})", i + 1, s.heading ?? "", kind));
+                    string kind = (s.items != null && s.items.Count > 0) ? "tabela de produtos/serviços" : "linhas de texto";
+                    secSpecs.Add(string.Format("  {0}. {1} ({2})", i + 1, s.heading ?? "Seção", kind));
                 }
             }
             var totSpecs = new List<string>();
             if (example.totals != null)
             {
                 foreach (var t in example.totals)
-                    totSpecs.Add(string.Format("'{0}' (highlight={1})", t.label ?? "", t.highlight ? "true" : "false"));
+                    totSpecs.Add((t.label ?? "") + (t.highlight ? " [DESTAQUE]" : ""));
             }
 
             var clone = JsonHelper.Clone(example);
@@ -219,13 +304,13 @@ namespace ImpressoraIA
                 "\n\n=== MODELO DE LAYOUT FIXADO (OBRIGATÓRIO SEGUIR RIGOROSAMENTE) ===\n" +
                 "O usuário aprovou e fixou o layout abaixo como PADRÃO OFICIAL deste perfil.\n" +
                 "REGRAS OBRIGATÓRIAS DE PADRONIZAÇÃO:\n" +
-                string.Format("- `title`: siga exatamente o mesmo padrão do exemplo (ex: '{0}').\n", example.title ?? "") +
-                string.Format("- `subtitle`: siga exatamente o mesmo formato do exemplo (ex: '{0}').\n", example.subtitle ?? "") +
-                string.Format("- `metadata`: mantenha EXATAMENTE estes rótulos e nesta mesma ordem: [{0}]. Só omita um campo se ele realmente não existir no novo documento.\n", string.Join(", ", metaLabels.ToArray())) +
-                "- `sections`: mantenha EXATAMENTE os mesmos títulos de seção, na mesma ordem e usando a mesma estrutura (`items` vs `lines`):\n" +
+                string.Format("- Título principal: siga exatamente o mesmo padrão do exemplo ('{0}').\n", example.title ?? "") +
+                string.Format("- Subtítulo: siga exatamente o mesmo formato do exemplo ('{0}').\n", example.subtitle ?? "") +
+                string.Format("- Campos de cabeçalho: mantenha EXATAMENTE estes rótulos e nesta mesma ordem: [{0}]. Só omita um campo se ele realmente não existir no novo documento.\n", string.Join(", ", metaLabels.ToArray())) +
+                "- Seções do corpo: mantenha EXATAMENTE os mesmos títulos e ordem:\n" +
                 string.Join("\n", secSpecs.ToArray()) + "\n" +
-                string.Format("- `totals`: mantenha EXATAMENTE os mesmos rótulos, na mesma ordem e destaque: {0}.\n", string.Join(", ", totSpecs.ToArray())) +
-                "- IMPORTANTE: Copie APENAS a estrutura, rótulos e ordem do exemplo abaixo. TODOS os valores, nomes, datas, itens e números devem vir EXCLUSIVAMENTE do novo documento enviado agora!\n\n" +
+                string.Format("- Totais: mantenha EXATAMENTE os mesmos rótulos e ordem: {0}.\n", string.Join(", ", totSpecs.ToArray())) +
+                "- IMPORTANTE: Copie APENAS a estrutura, rótulos e ordem. TODOS os valores, nomes, datas, itens, códigos e QR Code devem vir EXCLUSIVAMENTE do novo documento enviado agora! Nunca imprima palavras técnicas ou instruções no cupom.\n\n" +
                 "EXEMPLO DE REFERÊNCIA (JSON):\n" + exampleJson + "\n" +
                 "=== FIM DO MODELO FIXADO ===";
         }
@@ -650,6 +735,7 @@ namespace ImpressoraIA
             out List<string> warnings)
         {
             var sw = Stopwatch.StartNew();
+            var decodedQrs = QrCodeExtractor.ExtractQrCodes(rawBytes, mimeType);
             string instr = string.IsNullOrWhiteSpace(customInstructions) ? profile.instructions : customInstructions.Trim();
             string prompt =
                 string.Format("PERFIL DE TRANSFORMAÇÃO: {0}\n", profile.name) +
@@ -659,6 +745,7 @@ namespace ImpressoraIA
             if (profile.reference_example != null)
                 prompt += BuildLayoutContract(profile.reference_example);
 
+            prompt += FormatDecodedQrBlock(decodedQrs);
             prompt += "\n\nAnalise o documento anexo e retorne o JSON estruturado pronto para impressão térmica.";
 
             var parts = new List<object>
@@ -715,6 +802,7 @@ namespace ImpressoraIA
                 throw new InvalidOperationException("Não foi possível interpretar o JSON retornado pelo Gemini.");
 
             warnings = ValidateReceiptNumbers(receipt);
+            SanitizeAndReconcileReceipt(receipt, decodedQrs, warnings);
             if (!string.IsNullOrEmpty(fallbackWarning))
                 warnings.Insert(0, fallbackWarning);
             Logger.Info(string.Format("Documento processado via Gemini ({0}) em {1}ms: tipo={2}", modelToUse, durationMs, receipt.document_type));
@@ -730,6 +818,7 @@ namespace ImpressoraIA
             out List<string> warnings)
         {
             var sw = Stopwatch.StartNew();
+            var decodedQrs = QrCodeExtractor.ExtractQrCodes(rawBytes, mimeType);
             string goalBlock = !string.IsNullOrWhiteSpace(userGoal)
                 ? "\nORIENTAÇÕES ADICIONAIS DO USUÁRIO:\n" + userGoal.Trim() + "\n"
                 : "\nORIENTAÇÕES ADICIONAIS DO USUÁRIO: Nenhuma — crie o melhor layout térmico profissional para este tipo de documento.\n";
@@ -737,7 +826,8 @@ namespace ImpressoraIA
             string prompt =
                 string.Format("LARGURA DA BOBINA TÉRMICA: {0}mm ({1} caracteres por linha)\n", cfg.paper_width_mm, cfg.chars_per_line) +
                 goalBlock +
-                "\nAnalise o documento anexo e retorne o perfil completo (`name`, `description`, `instructions` e `reference_example`).";
+                FormatDecodedQrBlock(decodedQrs) +
+                "\n\nAnalise o documento anexo e retorne o perfil completo.";
 
             var parts = new List<object>
             {
@@ -792,6 +882,7 @@ namespace ImpressoraIA
                 throw new InvalidOperationException("Não foi possível interpretar o perfil gerado pelo Gemini.");
 
             warnings = ValidateReceiptNumbers(draft.reference_example);
+            SanitizeAndReconcileReceipt(draft.reference_example, decodedQrs, warnings);
             if (!string.IsNullOrEmpty(fallbackWarning))
                 warnings.Insert(0, fallbackWarning);
             Logger.Info(string.Format("Perfil gerado via Gemini ({0}) em {1}ms: '{2}'", modelToUse, durationMs, draft.name));

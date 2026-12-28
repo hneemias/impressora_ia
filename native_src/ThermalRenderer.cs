@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ImpressoraIA
 {
@@ -196,6 +197,174 @@ namespace ImpressoraIA
             }
         }
 
+        private static decimal? ParseBrNum(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string cleaned = Regex.Replace(raw.Trim(), @"[^\d,.\-]", "");
+            if (string.IsNullOrEmpty(cleaned)) return null;
+            if (cleaned.Contains(",") && cleaned.Contains("."))
+            {
+                if (cleaned.LastIndexOf(',') > cleaned.LastIndexOf('.'))
+                    cleaned = cleaned.Replace(".", "").Replace(",", ".");
+                else
+                    cleaned = cleaned.Replace(",", "");
+            }
+            else if (cleaned.Contains(","))
+            {
+                cleaned = cleaned.Replace(",", ".");
+            }
+            decimal val;
+            if (decimal.TryParse(cleaned, NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out val))
+                return val;
+            return null;
+        }
+
+        private static string FormatBrMoney(decimal val)
+        {
+            return val.ToString("#,##0.00", new CultureInfo("pt-BR"));
+        }
+
+        private static string FormatCompactQty(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string text = raw.Trim();
+            if (Regex.IsMatch(text, "[a-zA-Z]")) return text;
+            var num = ParseBrNum(text);
+            if (!num.HasValue) return text;
+            if (num.Value == decimal.Truncate(num.Value))
+                return ((long)num.Value).ToString(CultureInfo.InvariantCulture);
+            return num.Value.ToString("0.####", new CultureInfo("pt-BR"));
+        }
+
+        private static string ResolveItemDisplayPrice(ReceiptItem item, out decimal? qtyNum)
+        {
+            qtyNum = ParseBrNum(item.quantity);
+            if (!string.IsNullOrWhiteSpace(item.total_price))
+                return item.total_price.Trim();
+            if (!string.IsNullOrWhiteSpace(item.unit_price))
+            {
+                var unitNum = ParseBrNum(item.unit_price);
+                if (unitNum.HasValue && qtyNum.HasValue && qtyNum.Value != 1m)
+                    return FormatBrMoney(unitNum.Value * qtyNum.Value);
+                return item.unit_price.Trim();
+            }
+            return "";
+        }
+
+        private static List<string> WrapFirstAndRest(string text, int firstWidth, int restWidth)
+        {
+            var words = (text ?? "").Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var lines = new List<string>();
+            if (words.Length == 0) { lines.Add(""); return lines; }
+
+            string cur = "";
+            int limit = Math.Max(8, firstWidth);
+            Action<string> push = delegate(string line)
+            {
+                lines.Add(line);
+                limit = Math.Max(8, restWidth);
+            };
+
+            foreach (string word in words)
+            {
+                if (word.Length > limit)
+                {
+                    if (cur.Length > 0) { push(cur); cur = ""; }
+                    int idx = 0;
+                    while (idx < word.Length)
+                    {
+                        int len = Math.Min(limit, word.Length - idx);
+                        string chunk = word.Substring(idx, len);
+                        idx += len;
+                        if (idx < word.Length) push(chunk);
+                        else cur = chunk;
+                    }
+                }
+                else if (cur.Length == 0)
+                {
+                    cur = word;
+                }
+                else if (cur.Length + 1 + word.Length <= limit)
+                {
+                    cur = cur + " " + word;
+                }
+                else
+                {
+                    push(cur);
+                    cur = word;
+                }
+            }
+            if (cur.Length > 0 || lines.Count == 0) lines.Add(cur);
+            return lines;
+        }
+
+        private static List<string> FormatItemLines(ReceiptItem item, int width)
+        {
+            string qtyStr = FormatCompactQty(item.quantity);
+            decimal? qtyNum;
+            string priceStr = ResolveItemDisplayPrice(item, out qtyNum);
+
+            string codeClean = (item.code ?? "").Trim();
+            string descClean = (item.description ?? "").Trim();
+            string fullDesc = (!string.IsNullOrEmpty(codeClean) && !descClean.StartsWith(codeClean, StringComparison.OrdinalIgnoreCase))
+                ? (codeClean + " " + descClean).Trim()
+                : descClean;
+
+            var outLines = new List<string>();
+            string qtyPrefix = "";
+            if (!string.IsNullOrEmpty(qtyStr))
+            {
+                int colW = Math.Max(4, qtyStr.Length + 1);
+                qtyPrefix = qtyStr.PadRight(colW);
+            }
+
+            string indent = new string(' ', qtyPrefix.Length);
+            string rightPart = !string.IsNullOrEmpty(priceStr) ? (" " + priceStr) : "";
+            int firstW = width - qtyPrefix.Length - rightPart.Length;
+            int restW = width - indent.Length;
+
+            if (firstW < 8 && !string.IsNullOrEmpty(priceStr))
+            {
+                var wrapped = WrapText((qtyPrefix + fullDesc).Trim(), width);
+                for (int k = 0; k < wrapped.Count - 1; k++) outLines.Add(wrapped[k]);
+                outLines.AddRange(FormatLRLine(wrapped[wrapped.Count - 1], priceStr, width));
+            }
+            else
+            {
+                var wrapped = WrapFirstAndRest(fullDesc, firstW, restW);
+                string firstLine = wrapped[0];
+                if (!string.IsNullOrEmpty(priceStr))
+                {
+                    int gap = Math.Max(1, width - qtyPrefix.Length - firstLine.Length - priceStr.Length);
+                    outLines.Add(qtyPrefix + firstLine + new string(' ', gap) + priceStr);
+                }
+                else
+                {
+                    outLines.Add(qtyPrefix + firstLine);
+                }
+                for (int k = 1; k < wrapped.Count; k++)
+                    outLines.Add(indent + wrapped[k]);
+            }
+
+            if (qtyNum.HasValue && qtyNum.Value != 1m && !string.IsNullOrWhiteSpace(item.unit_price) && item.unit_price.Trim() != priceStr)
+            {
+                outLines.Add(indent + "(" + qtyStr + " x " + item.unit_price.Trim() + ")");
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.details))
+            {
+                string det = item.details.Trim();
+                string detClean = det.Replace("Código:", "").Replace("Codigo:", "").Replace("código:", "").Replace("codigo:", "").Trim();
+                if (string.IsNullOrEmpty(codeClean) || !string.Equals(detClean, codeClean, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (string dl in WrapText("(" + det + ")", Math.Max(10, restW)))
+                        outLines.Add(indent + dl);
+                }
+            }
+
+            return outLines;
+        }
+
         public static string RenderPreviewText(ReceiptDocument receipt, int charsPerLine)
         {
             if (receipt == null) return "";
@@ -233,25 +402,15 @@ namespace ImpressoraIA
 
                 if (sec.items != null && sec.items.Count > 0)
                 {
-                    lines.AddRange(FormatLRLine("ITEM / DESCRICAO", "VALOR", width));
-                    lines.Add(sepSingle);
-                    for (int idx = 0; idx < sec.items.Count; idx++)
+                    bool hasQty = false;
+                    foreach (var it in sec.items)
                     {
-                        var item = sec.items[idx];
-                        string desc = string.Format("{0:00} {1}", idx + 1, item.description ?? "");
-                        if (!string.IsNullOrWhiteSpace(item.quantity) || !string.IsNullOrWhiteSpace(item.unit_price))
-                        {
-                            lines.AddRange(WrapText(desc, width));
-                            string qtyPart = ("   " + (item.quantity ?? "1") + " x " + (item.unit_price ?? "")).TrimEnd(' ', 'x');
-                            lines.AddRange(FormatLRLine(qtyPart, item.total_price ?? "", width));
-                        }
-                        else
-                        {
-                            lines.AddRange(FormatLRLine(desc, item.total_price ?? "", width));
-                        }
-                        if (!string.IsNullOrWhiteSpace(item.details))
-                            lines.AddRange(WrapText("   (" + item.details + ")", width));
+                        if (!string.IsNullOrWhiteSpace(it.quantity)) { hasQty = true; break; }
                     }
+                    lines.AddRange(FormatLRLine(hasQty ? "QTD DESCRICAO" : "DESCRICAO", "VALOR", width));
+                    lines.Add(sepSingle);
+                    foreach (var item in sec.items)
+                        lines.AddRange(FormatItemLines(item, width));
                 }
 
                 if (sec.lines != null)
@@ -288,7 +447,7 @@ namespace ImpressoraIA
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(receipt.qr_code))
+            if (!QrCodeExtractor.IsTruncatedOrInvalidQr(receipt.qr_code))
             {
                 lines.Add("");
                 lines.Add(AlignPreview("[ QR CODE ]", width, "center"));
@@ -377,34 +536,21 @@ namespace ImpressoraIA
 
                     if (sec.items != null && sec.items.Count > 0)
                     {
+                        bool hasQty = false;
+                        foreach (var it in sec.items)
+                        {
+                            if (!string.IsNullOrWhiteSpace(it.quantity)) { hasQty = true; break; }
+                        }
                         writeBytes(CMD_BOLD_ON);
-                        foreach (string row in FormatLRLine("ITEM / DESCRICAO", "VALOR", width))
+                        foreach (string row in FormatLRLine(hasQty ? "QTD DESCRICAO" : "DESCRICAO", "VALOR", width))
                             writeBytes(EncodeThermal(row + "\n", enc));
                         writeBytes(CMD_BOLD_OFF);
                         writeBytes(EncodeThermal(sepSingle, enc));
 
-                        for (int idx = 0; idx < sec.items.Count; idx++)
+                        foreach (var item in sec.items)
                         {
-                            var item = sec.items[idx];
-                            string desc = string.Format("{0:00} {1}", idx + 1, item.description ?? "");
-                            if (!string.IsNullOrWhiteSpace(item.quantity) || !string.IsNullOrWhiteSpace(item.unit_price))
-                            {
-                                foreach (string row in WrapText(desc, width))
-                                    writeBytes(EncodeThermal(row + "\n", enc));
-                                string qtyPart = ("   " + (item.quantity ?? "1") + " x " + (item.unit_price ?? "")).TrimEnd(' ', 'x');
-                                foreach (string row in FormatLRLine(qtyPart, item.total_price ?? "", width))
-                                    writeBytes(EncodeThermal(row + "\n", enc));
-                            }
-                            else
-                            {
-                                foreach (string row in FormatLRLine(desc, item.total_price ?? "", width))
-                                    writeBytes(EncodeThermal(row + "\n", enc));
-                            }
-                            if (!string.IsNullOrWhiteSpace(item.details))
-                            {
-                                foreach (string det in WrapText("   (" + item.details + ")", width))
-                                    writeBytes(EncodeThermal(det + "\n", enc));
-                            }
+                            foreach (string row in FormatItemLines(item, width))
+                                writeBytes(EncodeThermal(row + "\n", enc));
                         }
                     }
 
@@ -443,7 +589,7 @@ namespace ImpressoraIA
                     }
                 }
 
-                if (!string.IsNullOrWhiteSpace(receipt.qr_code))
+                if (!QrCodeExtractor.IsTruncatedOrInvalidQr(receipt.qr_code))
                 {
                     ms.WriteByte(0x0A);
                     writeBytes(BuildEscPosQr(receipt.qr_code));

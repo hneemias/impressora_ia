@@ -249,6 +249,12 @@
         document.querySelectorAll(".subtab[data-creator-subtab]").forEach((b) => b.classList.toggle("active", b === btn));
         document.querySelectorAll(".creator-subtab-content").forEach((c) => c.classList.toggle("active", c.id === `creator-subtab-${target}`));
       });
+    } else if (btn.dataset.refSubtab) {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.refSubtab;
+        document.querySelectorAll(".subtab[data-ref-subtab]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".ref-subtab-content").forEach((c) => c.classList.toggle("active", c.id === `ref-subtab-${target}`));
+      });
     }
   });
 
@@ -393,6 +399,8 @@
       const refBox = document.getElementById("profile-reference-box");
       const refSummary = document.getElementById("profile-reference-summary");
       const unpinBtn = document.getElementById("btn-unpin-profile");
+      const viewRefBtn = document.getElementById("btn-toggle-ref-viewer");
+      const refViewer = document.getElementById("profile-reference-viewer");
       if (selected.reference_example) {
         const ex = selected.reference_example;
         const metaCount = (ex.metadata || []).length;
@@ -400,13 +408,46 @@
         refBox.classList.add("pinned");
         refSummary.textContent = `Molde ativo: Título "${ex.title}" • ${metaCount} campos de cabeçalho • Seções: ${secNames || "nenhuma"}. O Gemini seguirá esta estrutura exata.`;
         unpinBtn.classList.remove("hidden");
+        viewRefBtn.classList.remove("hidden");
+        refViewer.classList.add("hidden");
+        viewRefBtn.textContent = "Visualizar Molde";
+        document.getElementById("ref-json-viewer").textContent = JSON.stringify(ex, null, 2);
       } else {
         refBox.classList.remove("pinned");
-        refSummary.textContent = 'Nenhum layout fixado. Abra uma impressão aprovada na aba "Fila & Preview" e clique em "⭐ Fixar como Padrão".';
+        refSummary.textContent = 'Nenhum layout fixado. Abra uma impressão aprovada na aba "Fila & Preview" e clique em "Fixar Padrão".';
         unpinBtn.classList.add("hidden");
+        viewRefBtn.classList.add("hidden");
+        refViewer.classList.add("hidden");
       }
     }
   }
+
+  document.getElementById("btn-toggle-ref-viewer").addEventListener("click", async () => {
+    const prof = state.config && state.config.profiles.find((p) => p.id === state.selectedProfileId);
+    if (!prof || !prof.reference_example) return;
+    const viewer = document.getElementById("profile-reference-viewer");
+    const btn = document.getElementById("btn-toggle-ref-viewer");
+    const willShow = viewer.classList.contains("hidden");
+    if (!willShow) {
+      viewer.classList.add("hidden");
+      btn.textContent = "Visualizar Molde";
+      return;
+    }
+    viewer.classList.remove("hidden");
+    btn.textContent = "Ocultar Molde";
+    const pre = document.getElementById("ref-thermal-pre");
+    pre.textContent = "Carregando preview do molde...";
+    try {
+      const res = await api("/api/preview/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ receipt: prof.reference_example }),
+      });
+      pre.textContent = res.preview_text || "";
+    } catch (err) {
+      pre.textContent = "Não foi possível renderizar o preview: " + err.message;
+    }
+  });
 
   document.getElementById("btn-unpin-profile").addEventListener("click", async () => {
     const prof = state.config.profiles.find((p) => p.id === state.selectedProfileId);
