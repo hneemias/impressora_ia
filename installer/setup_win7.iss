@@ -1,5 +1,5 @@
 #define MyAppName "Impressora IA"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.4.1"
 #define MyAppPublisher "Hneemias Souza Barbosa"
 #define MyAppEmail "hneemias.barbosa@gmail.com"
 #define MyAppExeName "ImpressoraIA.exe"

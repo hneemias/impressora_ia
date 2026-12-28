@@ -1564,7 +1564,7 @@
   // ---------- Sobre & Apoiar (Créditos e Pix) ----------
   const AUTHOR_EMAIL = "hneemias.barbosa@gmail.com";
   const PIX_BRCODE =
-    "00020126480014br.gov.bcb.pix0126hneemias.barbosa@gmail.com5204000053039865802BR5922HNEEMIAS SOUZA BARBOSA6005EDEIA62070503***6304D655";
+    "00020126790014br.gov.bcb.pix0126hneemias.barbosa@gmail.com0227Obrigado pelo Impressora IA5204000053039865802BR5922HNEEMIAS SOUZA BARBOSA6005EDEIA62200516CAFEIMPRESSORAIA6304F584";
 
   async function copyToClipboard(value, successMsg) {
     try {
