@@ -199,11 +199,55 @@ namespace ImpressoraIA
             @"\s*\(?\b(?:highlight\s*=\s*(?:true|false)|usar\s+(?:items|lines)|metadata|footer_lines|unit_price|total_price)\b\)?",
             RegexOptions.IgnoreCase | RegexOptions.Compiled
         );
+        private static readonly Regex RecoverTotalRegex = new Regex(
+            @"total_price[^0-9\-]*([\d.,]+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
+        );
+        private static readonly Regex FirstMoneyRegex = new Regex(
+            @"(?:R\$\s*)?[\d]+(?:[.,]\d+)*",
+            RegexOptions.Compiled
+        );
+        private static readonly Regex CompanyHeaderRegex = new Regex(
+            @"(?:cnpj\s*:|i\.e\.?\s*:|insc\.?\s*est|tel\s*:|@hotmail\.|@gmail\.|@outlook\.)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
+        );
 
         private static string CleanLeakedTokens(string text)
         {
             if (text == null) return null;
             return LeakedTechRegex.Replace(text, "").Trim();
+        }
+
+        private static bool HasJsonCorruption(string s)
+        {
+            return s.IndexOf('"') >= 0 || s.IndexOf('\u201c') >= 0 || s.IndexOf('\u201d') >= 0 ||
+                   s.IndexOf('\n') >= 0 || s.IndexOf('\r') >= 0 || s.IndexOf('{') >= 0 ||
+                   s.IndexOf('}') >= 0 || s.IndexOf(':') >= 0;
+        }
+
+        private static string CleanMoneyField(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string s = raw.Trim();
+            if (HasJsonCorruption(s))
+            {
+                string firstChunk = Regex.Split(s, "[\"\\u201c\\u201d\\n\\r{}]")[0].Trim().TrimEnd(',');
+                var m = FirstMoneyRegex.Match(firstChunk);
+                if (!m.Success) m = FirstMoneyRegex.Match(s);
+                return m.Success ? m.Value.Trim() : null;
+            }
+            return s;
+        }
+
+        private static string CleanQtyField(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string s = raw.Trim();
+            if (HasJsonCorruption(s))
+            {
+                s = Regex.Split(s, "[\"\\u201c\\u201d\\n\\r{}]")[0].Trim().TrimEnd(',');
+            }
+            return string.IsNullOrEmpty(s) ? null : s;
         }
 
         private static string FormatDecodedQrBlock(List<string> decodedQrs)
@@ -219,11 +263,19 @@ namespace ImpressoraIA
             return sb.ToString();
         }
 
-        private static void SanitizeAndReconcileReceipt(ReceiptDocument receipt, List<string> decodedQrs, List<string> warnings)
+        public static void SanitizeAndReconcileReceipt(ReceiptDocument receipt, List<string> decodedQrs, List<string> warnings)
         {
             if (receipt == null) return;
             receipt.title = CleanLeakedTokens(receipt.title) ?? receipt.title;
-            if (receipt.subtitle != null) receipt.subtitle = CleanLeakedTokens(receipt.subtitle);
+            if (receipt.subtitle != null)
+            {
+                receipt.subtitle = CleanLeakedTokens(receipt.subtitle);
+                if (!string.IsNullOrWhiteSpace(receipt.subtitle) &&
+                    string.Equals(receipt.subtitle.Trim(), (receipt.title ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    receipt.subtitle = null;
+                }
+            }
             if (receipt.metadata != null)
             {
                 foreach (var f in receipt.metadata)
@@ -237,7 +289,57 @@ namespace ImpressoraIA
                 foreach (var s in receipt.sections)
                 {
                     if (s.heading != null) s.heading = CleanLeakedTokens(s.heading);
-                    if (s.lines != null)
+                    if (s.items != null)
+                    {
+                        foreach (var item in s.items)
+                        {
+                            if (!string.IsNullOrWhiteSpace(item.unit_price) && string.IsNullOrWhiteSpace(item.total_price))
+                            {
+                                var mTot = RecoverTotalRegex.Match(item.unit_price);
+                                if (mTot.Success) item.total_price = mTot.Groups[1].Value.Trim();
+                            }
+                            item.quantity = CleanQtyField(item.quantity);
+                            item.unit_price = CleanMoneyField(item.unit_price);
+                            item.total_price = CleanMoneyField(item.total_price);
+                            if (item.code != null) item.code = CleanLeakedTokens(item.code);
+                            item.description = CleanLeakedTokens(item.description) ?? item.description;
+                            if (item.details != null) item.details = CleanLeakedTokens(item.details);
+                        }
+                    }
+                    if (s.items != null && s.items.Count > 0 && s.lines != null && s.lines.Count > 0)
+                    {
+                        bool hasCompanyBlock = false;
+                        foreach (var l in s.lines)
+                        {
+                            if (CompanyHeaderRegex.IsMatch(l.text ?? "")) { hasCompanyBlock = true; break; }
+                        }
+                        if (hasCompanyBlock)
+                        {
+                            var kept = new List<TextLine>();
+                            var moved = new List<string>();
+                            foreach (var l in s.lines)
+                            {
+                                string txt = (CleanLeakedTokens(l.text) ?? "").Trim();
+                                if (string.IsNullOrEmpty(txt)) continue;
+                                if (l.align == "center" || CompanyHeaderRegex.IsMatch(txt))
+                                    moved.Add(txt);
+                                else
+                                {
+                                    l.text = txt;
+                                    kept.Add(l);
+                                }
+                            }
+                            s.lines = kept;
+                            if (moved.Count > 0 && string.IsNullOrWhiteSpace(receipt.subtitle))
+                                receipt.subtitle = string.Join("\n", moved.ToArray());
+                        }
+                        else
+                        {
+                            foreach (var l in s.lines)
+                                l.text = CleanLeakedTokens(l.text) ?? "";
+                        }
+                    }
+                    else if (s.lines != null)
                     {
                         foreach (var l in s.lines)
                             l.text = CleanLeakedTokens(l.text) ?? "";
@@ -247,7 +349,10 @@ namespace ImpressoraIA
             if (receipt.totals != null)
             {
                 foreach (var t in receipt.totals)
+                {
                     t.label = CleanLeakedTokens(t.label) ?? t.label;
+                    t.value = CleanMoneyField(t.value) ?? t.value;
+                }
             }
             if (receipt.footer_lines != null)
             {

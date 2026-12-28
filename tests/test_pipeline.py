@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 import unittest
 
-from app.ai_processor import build_user_prompt, validate_receipt_numbers
-from app.schemas import AppConfig, KeyValueField, PromptProfile, ReceiptDocument, ReceiptItem, ReceiptSection, TotalRow
+from app.ai_processor import build_user_prompt, sanitize_and_reconcile_receipt, validate_receipt_numbers
+from app.schemas import AppConfig, KeyValueField, PromptProfile, ReceiptDocument, ReceiptItem, ReceiptSection, TextLine, TotalRow
 from app.spooler_server import VirtualPrinterSpoolerServer, detect_payload_format
 from app.thermal_renderer import build_test_receipt, render_escpos, render_preview_text
 
@@ -104,6 +104,51 @@ class TestImpressoraIAPipeline(unittest.TestCase):
         self.assertTrue(line_mem.endswith("1.278,00"))
         # QR Code truncado com '...' NAO pode ser renderizado
         self.assertNotIn("[ QR CODE ]", preview)
+
+    def test_sanitize_recovers_curly_quote_json_corruption_and_company_block(self) -> None:
+        receipt = ReceiptDocument(
+            title="ORDEM DE SERVIÇO",
+            subtitle="Ordem de Serviço",
+            sections=[
+                ReceiptSection(
+                    heading="PRODUTOS",
+                    items=[
+                        ReceiptItem(
+                            code="2717",
+                            description="GABINETE PADRAO S/ FONTE GB1751/1752 HAYOM",
+                            quantity="1,00",
+                            unit_price='85,00\u201d,\n            "total_price": "85,00',
+                            total_price=None,
+                        ),
+                        ReceiptItem(
+                            code="532",
+                            description="MEMORIA DDR4 8GB 3200MHZ KINGSTON",
+                            quantity="2,00",
+                            unit_price='639,00\u201d,\n            "total_price": "1.278,00',
+                            total_price=None,
+                        ),
+                    ],
+                    lines=[
+                        TextLine(text="ELETROTECH ACCESSORY", align="center"),
+                        TextLine(text="CNPJ: 18.098.667/0001-34 - I.E.: 105677361", align="center"),
+                    ],
+                )
+            ],
+        )
+        warnings: list[str] = []
+        sanitize_and_reconcile_receipt(receipt, [], warnings)
+        self.assertEqual(receipt.sections[0].items[0].unit_price, "85,00")
+        self.assertEqual(receipt.sections[0].items[0].total_price, "85,00")
+        self.assertEqual(receipt.sections[0].items[1].unit_price, "639,00")
+        self.assertEqual(receipt.sections[0].items[1].total_price, "1.278,00")
+        self.assertEqual(len(receipt.sections[0].lines), 0)
+        self.assertIn("ELETROTECH ACCESSORY", receipt.subtitle or "")
+
+        preview = render_preview_text(receipt, 48)
+        self.assertNotIn("total_price", preview)
+        self.assertIn("1   2717 GABINETE", preview)
+        self.assertTrue(any(l.startswith("1   2717") and l.endswith("85,00") for l in preview.splitlines()))
+        self.assertTrue(any(l.startswith("2   532") and l.endswith("1.278,00") for l in preview.splitlines()))
 
     def test_tcp_spooler_receives_pdf_and_ignores_empty_probe(self) -> None:
         async def run_scenario() -> list[tuple[bytes, str, str]]:

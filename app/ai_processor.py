@@ -137,6 +137,9 @@ _LEAKED_TECH_RE = re.compile(
     r"\s*\(?\b(?:highlight\s*=\s*(?:true|false)|usar\s+(?:items|lines)|metadata|footer_lines|unit_price|total_price)\b\)?",
     re.IGNORECASE,
 )
+_RECOVER_TOTAL_RE = re.compile(r"total_price[^0-9\-]*([\d.,]+)", re.IGNORECASE)
+_FIRST_MONEY_RE = re.compile(r"(?:R\$\s*)?[\d]+(?:[.,]\d+)*")
+_COMPANY_HEADER_RE = re.compile(r"(?:cnpj\s*:|i\.e\.?\s*:|insc\.?\s*est|tel\s*:|@hotmail\.|@gmail\.|@outlook\.)", re.IGNORECASE)
 
 
 def _clean_leaked_tokens(text: Optional[str]) -> Optional[str]:
@@ -146,25 +149,90 @@ def _clean_leaked_tokens(text: Optional[str]) -> Optional[str]:
     return cleaned
 
 
+def _clean_money_field(raw: Optional[str]) -> Optional[str]:
+    """Recupera apenas o valor monetario limpo caso o LLM emita aspa curva e engula campos JSON."""
+    if not raw or not raw.strip():
+        return None
+    s = raw.strip()
+    # Se veio texto poluido por aspa curva (ex: '85,00”,\n "total_price": "85,00')
+    if any(ch in s for ch in ('"', "\u201c", "\u201d", "\n", "\r", "{", "}", ":")):
+        first_chunk = re.split(r'["\u201c\u201d\n\r{}]', s, maxsplit=1)[0].strip().rstrip(",")
+        m = _FIRST_MONEY_RE.search(first_chunk) or _FIRST_MONEY_RE.search(s)
+        return m.group(0).strip() if m else None
+    return s
+
+
+def _clean_qty_field(raw: Optional[str]) -> Optional[str]:
+    if not raw or not raw.strip():
+        return None
+    s = raw.strip()
+    if any(ch in s for ch in ('"', "\u201c", "\u201d", "\n", "\r", "{", "}", ":")):
+        s = re.split(r'["\u201c\u201d\n\r{}]', s, maxsplit=1)[0].strip().rstrip(",")
+    return s or None
+
+
 def sanitize_and_reconcile_receipt(
     receipt: ReceiptDocument,
     decoded_qrs: list[str],
     warnings: list[str],
 ) -> None:
-    """Remove eventuais vazamentos tecnicos e garante integridade absoluta do QR Code."""
+    """Remove eventuais vazamentos tecnicos, corrige campos corrompidos por aspa curva e garante integridade do QR."""
     receipt.title = _clean_leaked_tokens(receipt.title) or receipt.title
     if receipt.subtitle:
         receipt.subtitle = _clean_leaked_tokens(receipt.subtitle)
+        if receipt.subtitle and receipt.subtitle.strip().lower() == receipt.title.strip().lower():
+            receipt.subtitle = None
+
     for field in receipt.metadata:
         field.label = _clean_leaked_tokens(field.label) or field.label
         field.value = _clean_leaked_tokens(field.value) or field.value
+
     for sec in receipt.sections:
         if sec.heading:
             sec.heading = _clean_leaked_tokens(sec.heading)
-        for line in sec.lines:
-            line.text = _clean_leaked_tokens(line.text) or ""
+        for item in sec.items:
+            # Recupera total_price se o LLM engoliu ele dentro de unit_price por aspa curva
+            if item.unit_price and not item.total_price:
+                m_tot = _RECOVER_TOTAL_RE.search(item.unit_price)
+                if m_tot:
+                    item.total_price = m_tot.group(1).strip()
+            item.quantity = _clean_qty_field(item.quantity)
+            item.unit_price = _clean_money_field(item.unit_price)
+            item.total_price = _clean_money_field(item.total_price)
+            if item.code:
+                item.code = _clean_leaked_tokens(item.code)
+            item.description = _clean_leaked_tokens(item.description) or item.description
+            if item.details:
+                item.details = _clean_leaked_tokens(item.details)
+
+        # Se a secao ja tem produtos/servicos, remove linhas de cabecalho da empresa que vazaram no meio
+        if sec.items and sec.lines:
+            has_company_block = any(_COMPANY_HEADER_RE.search(l.text or "") for l in sec.lines)
+            if has_company_block:
+                kept = []
+                moved = []
+                for l in sec.lines:
+                    txt = (_clean_leaked_tokens(l.text) or "").strip()
+                    if not txt:
+                        continue
+                    if l.align == "center" or _COMPANY_HEADER_RE.search(txt):
+                        moved.append(txt)
+                    else:
+                        l.text = txt
+                        kept.append(l)
+                sec.lines = kept
+                if moved and not receipt.subtitle:
+                    receipt.subtitle = "\n".join(moved)
+            else:
+                for line in sec.lines:
+                    line.text = _clean_leaked_tokens(line.text) or ""
+        else:
+            for line in sec.lines:
+                line.text = _clean_leaked_tokens(line.text) or ""
+
     for row in receipt.totals:
         row.label = _clean_leaked_tokens(row.label) or row.label
+        row.value = _clean_money_field(row.value) or row.value
     receipt.footer_lines = [_clean_leaked_tokens(fl) or "" for fl in receipt.footer_lines]
 
     best_real_qr = pick_best_qr(decoded_qrs)
