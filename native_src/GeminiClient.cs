@@ -45,6 +45,18 @@ namespace ImpressoraIA
             "4. Preencha o modelo de exemplo com os dados reais do documento enviado agora, preenchendo código, descrição, quantidade, preço unitário e valor total de cada item. Para QR Code, use APENAS o texto real fornecido em 'QR CODES DECODIFICADOS DO DOCUMENTO' (nunca invente ou trunque com '...').\n" +
             "5. Responda sempre em Português do Brasil.";
 
+        private const string ProfileRefinerSystem =
+            "Você é um arquiteto de layouts para impressoras térmicas (80mm / 58mm) atuando em modo de REFINAMENTO ITERATIVO (conversa contínua).\n\n" +
+            "O usuário já possui um rascunho de perfil e está pedindo ajustes pontuais.\n\n" +
+            "REGRAS OBRIGATÓRIAS:\n" +
+            "1. PRESERVE TUDO que o usuário NÃO pediu para mudar no rascunho atual (título, ordem de campos, seções, totais, rodapé e instruções anteriores).\n" +
+            "2. APLIQUE com precisão a nova solicitação do usuário considerando o histórico da conversa e o documento original anexo (se o usuário pedir para trazer de volta algum campo do PDF original, leia-o diretamente do documento anexo com 100% de fidelidade).\n" +
+            "3. MANTENHA SINCRONIA TOTAL: atualize TANTO o texto das instruções reutilizáveis quanto o modelo de exemplo para refletir o ajuste pedido (assim futuras impressões desse perfil também obedecerão a mudança).\n" +
+            "4. NUNCA escreva nomes técnicos de variáveis JSON (como metadata, sections, items, lines, totals, highlight=true, footer_lines, qr_code, unit_price, total_price) nos textos do cupom nem nas instruções.\n" +
+            "5. Para produtos/serviços, mantenha código (quando houver), descrição, quantidade, preço unitário e valor total sempre limpos.\n" +
+            "6. Para QR Code, use APENAS o texto real fornecido em 'QR CODES DECODIFICADOS DO DOCUMENTO' (nunca invente ou trunque com '...').\n" +
+            "7. No campo ai_notes do modelo de exemplo, escreva uma frase curta em Português resumindo exatamente o ajuste que você acabou de aplicar.";
+
         private static Dictionary<string, object> BuildReceiptSchema()
         {
             return new Dictionary<string, object>
@@ -992,6 +1004,112 @@ namespace ImpressoraIA
                 warnings.Insert(0, fallbackWarning);
             Logger.Info(string.Format("Perfil gerado via Gemini ({0}) em {1}ms: '{2}'", modelToUse, durationMs, draft.name));
             return draft;
+        }
+
+        public static GeneratedProfileDraft RefineProfileDraft(
+            GeneratedProfileDraft currentDraft,
+            string feedback,
+            List<Dictionary<string, string>> history,
+            AppConfig cfg,
+            byte[] rawBytes,
+            string mimeType,
+            out int durationMs,
+            out List<string> warnings)
+        {
+            if (currentDraft == null)
+                throw new ArgumentException("Rascunho atual inválido.");
+            if (string.IsNullOrWhiteSpace(feedback))
+                throw new ArgumentException("Descreva qual melhoria ou ajuste você deseja aplicar ao layout.");
+
+            var sw = Stopwatch.StartNew();
+            var decodedQrs = (rawBytes != null && rawBytes.Length > 0 && !string.IsNullOrEmpty(mimeType))
+                ? QrCodeExtractor.ExtractQrCodes(rawBytes, mimeType)
+                : new List<string>();
+
+            var histSb = new StringBuilder();
+            if (history != null && history.Count > 0)
+            {
+                int startIdx = Math.Max(0, history.Count - 12);
+                histSb.Append("HISTÓRICO DA CONVERSA ANTERIOR:\n");
+                for (int i = startIdx; i < history.Count; i++)
+                {
+                    var item = history[i];
+                    string role = (item != null && item.ContainsKey("role") && item["role"] == "user") ? "Usuário" : "IA";
+                    string txt = (item != null && item.ContainsKey("text") && item["text"] != null) ? item["text"].Trim() : "";
+                    if (!string.IsNullOrEmpty(txt))
+                        histSb.AppendFormat("- {0}: {1}\n", role, txt);
+                }
+                histSb.Append("\n");
+            }
+
+            string currentJson = JsonHelper.Serialize(currentDraft);
+            string prompt =
+                string.Format("LARGURA DA BOBINA TÉRMICA: {0}mm ({1} caracteres por linha)\n\n", cfg.paper_width_mm, cfg.chars_per_line) +
+                histSb.ToString() +
+                "RASCUNHO ATUAL DO PERFIL E MOLDE (JSON):\n" + currentJson +
+                FormatDecodedQrBlock(decodedQrs) +
+                "\n\nNOVA SOLICITAÇÃO DE AJUSTE DO USUÁRIO:\n" + feedback.Trim() +
+                "\n\nAplique exatamente este ajuste mantendo o restante do rascunho intacto e retorne o perfil completo atualizado.";
+
+            var parts = new List<object>
+            {
+                new Dictionary<string, object> { { "text", prompt } }
+            };
+            if (rawBytes != null && rawBytes.Length > 0 && !string.IsNullOrEmpty(mimeType))
+                AppendDocumentPart(parts, rawBytes, mimeType, "CONTEÚDO DO DOCUMENTO ORIGINAL:");
+
+            string modelToUse = string.IsNullOrWhiteSpace(cfg.gemini_model) ? DefaultModel : cfg.gemini_model.Trim();
+            string fallbackWarning = null;
+            string text;
+            try
+            {
+                text = CallGeminiRaw(
+                    cfg.gemini_api_key,
+                    modelToUse,
+                    ProfileRefinerSystem,
+                    parts,
+                    BuildDraftSchema(),
+                    0.05,
+                    null
+                );
+            }
+            catch (Exception ex)
+            {
+                if (IsModelUnavailableError(ex))
+                {
+                    string fb = PickFallbackModel(cfg.gemini_api_key, modelToUse);
+                    if (!string.IsNullOrEmpty(fb))
+                    {
+                        fallbackWarning = string.Format("Modelo '{0}' indisponível para sua chave; usado automaticamente '{1}'.", modelToUse, fb);
+                        modelToUse = fb;
+                        text = CallGeminiRaw(
+                            cfg.gemini_api_key,
+                            modelToUse,
+                            ProfileRefinerSystem,
+                            parts,
+                            BuildDraftSchema(),
+                            0.05,
+                            null
+                        );
+                    }
+                    else throw;
+                }
+                else throw;
+            }
+
+            sw.Stop();
+            durationMs = (int)sw.ElapsedMilliseconds;
+
+            var refined = JsonHelper.Deserialize<GeneratedProfileDraft>(text);
+            if (refined == null || refined.reference_example == null)
+                throw new InvalidOperationException("Não foi possível interpretar o perfil refinado pelo Gemini.");
+
+            warnings = ValidateReceiptNumbers(refined.reference_example);
+            SanitizeAndReconcileReceipt(refined.reference_example, decodedQrs, warnings);
+            if (!string.IsNullOrEmpty(fallbackWarning))
+                warnings.Insert(0, fallbackWarning);
+            Logger.Info(string.Format("Perfil refinado via Gemini ({0}) em {1}ms: '{2}'", modelToUse, durationMs, refined.name));
+            return refined;
         }
 
         public static Dictionary<string, object> TestConnection(string apiKey, string model)

@@ -494,6 +494,75 @@ namespace ImpressoraIA
                     return;
                 }
 
+                // Refine generated profile iteratively with chat memory
+                if (method == "POST" && path == "/api/profiles/refine-draft")
+                {
+                    string ct = headers.ContainsKey("Content-Type") ? headers["Content-Type"] : "";
+                    var parts = ParseMultipart(ct, body);
+                    string draftJson = GetFormField(parts, "current_draft_json");
+                    string feedback = GetFormField(parts, "feedback");
+                    string historyJson = GetFormField(parts, "history_json");
+
+                    var currentDraft = !string.IsNullOrWhiteSpace(draftJson)
+                        ? JsonHelper.Deserialize<GeneratedProfileDraft>(draftJson)
+                        : null;
+                    if (currentDraft == null)
+                    {
+                        WriteError(stream, 400, "Rascunho atual inválido.");
+                        return;
+                    }
+
+                    var history = new List<Dictionary<string, string>>();
+                    if (!string.IsNullOrWhiteSpace(historyJson))
+                    {
+                        try
+                        {
+                            var parsedHist = JsonHelper.Deserialize<List<Dictionary<string, string>>>(historyJson);
+                            if (parsedHist != null) history = parsedHist;
+                        }
+                        catch { }
+                    }
+
+                    byte[] finalBytes = null;
+                    string mime = null;
+                    var filePart = FindPart(parts, "file");
+                    if (filePart != null && filePart.Data != null && filePart.Data.Length > 0)
+                    {
+                        string detectedMime;
+                        string ext;
+                        byte[] cleaned = SpoolerServer.DetectPayloadFormat(filePart.Data, out detectedMime, out ext);
+                        mime = (filePart.ContentType == "application/pdf" || filePart.ContentType == "image/png" || filePart.ContentType == "image/jpeg" || filePart.ContentType == "image/webp" || filePart.ContentType == "text/plain")
+                            ? filePart.ContentType
+                            : detectedMime;
+                        finalBytes = detectedMime == "application/pdf" ? cleaned : filePart.Data;
+                        if (mime == "application/postscript" && GhostscriptConverter.IsAvailable())
+                        {
+                            finalBytes = GhostscriptConverter.ConvertPostScriptToPdf(cleaned);
+                            mime = "application/pdf";
+                        }
+                    }
+
+                    var cfg = ConfigStore.Load();
+                    int durationMs;
+                    List<string> warnings;
+                    var refined = GeminiClient.RefineProfileDraft(currentDraft, feedback, history, cfg, finalBytes, mime, out durationMs, out warnings);
+                    string preview = ThermalRenderer.RenderPreviewText(refined.reference_example, cfg.chars_per_line);
+                    string changeSummary = !string.IsNullOrWhiteSpace(refined.reference_example.ai_notes)
+                        ? refined.reference_example.ai_notes.Trim()
+                        : "Ajuste aplicado ao layout e às instruções.";
+
+                    WriteJson(stream, 200, new Dictionary<string, object>
+                    {
+                        { "ok", true },
+                        { "draft", refined },
+                        { "preview_text", preview },
+                        { "duration_ms", durationMs },
+                        { "warnings", warnings },
+                        { "change_summary", changeSummary }
+                    });
+                    return;
+                }
+
                 // Save generated profile
                 if (method == "POST" && path == "/api/profiles/save-generated")
                 {

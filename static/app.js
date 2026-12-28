@@ -9,7 +9,12 @@
     selectedJobId: null,
     selectedProfileId: null,
     creatorFile: null,
+    creatorFilename: "",
     creatorDraft: null,
+    creatorPreview: "",
+    creatorWarnings: [],
+    creatorChat: [],
+    creatorUndoStack: [],
   };
 
   // ---------- Toast (estilo Sonner — nunca usar alert()) ----------
@@ -1062,15 +1067,72 @@
     if (file) uploadFile(file);
   });
 
-  // ---------- Criador Automático de Layout (IA) ----------
+  // ---------- Criador Automático de Layout (IA) com Chat de Refinamento ----------
   const creatorDropzone = document.getElementById("creator-dropzone");
   const creatorFileInput = document.getElementById("creator-file-input");
   const creatorFileLabel = document.getElementById("creator-file-label");
   const btnCreatorGenerate = document.getElementById("btn-creator-generate");
+  const btnCreatorRefine = document.getElementById("btn-creator-refine");
+  const btnCreatorUndo = document.getElementById("btn-creator-undo");
+  const creatorRefineInput = document.getElementById("creator-refine-input");
+
+  function renderCreatorDraftView(draft, previewText, warnings, durationMs, filenameLabel) {
+    state.creatorDraft = draft;
+    state.creatorPreview = previewText || "";
+    state.creatorWarnings = warnings || [];
+
+    document.getElementById("creator-prof-name").value = draft.name || "";
+    document.getElementById("creator-prof-desc").value = draft.description || "";
+    document.getElementById("creator-prof-instructions").value = draft.instructions || "";
+    if (durationMs != null) {
+      document.getElementById("creator-duration-pill").textContent = `Atualizado em ${(durationMs / 1000).toFixed(2)}s`;
+    }
+    document.getElementById("creator-result-form").classList.remove("hidden");
+
+    document.getElementById("creator-empty-preview").classList.add("hidden");
+    document.getElementById("creator-preview-content").classList.remove("hidden");
+    document.getElementById("creator-preview-title").textContent = draft.name || "Novo Layout";
+    document.getElementById("creator-preview-meta").textContent =
+      `Modelo base: ${filenameLabel || state.creatorFilename || "modelo"} • Molde fixado automaticamente ao salvar`;
+
+    const warnEl = document.getElementById("creator-warnings");
+    if (state.creatorWarnings.length > 0) {
+      warnEl.textContent = state.creatorWarnings.join(" | ");
+      warnEl.classList.remove("hidden");
+    } else {
+      warnEl.classList.add("hidden");
+    }
+
+    document.getElementById("creator-thermal-pre").textContent = state.creatorPreview;
+    document.getElementById("creator-json-viewer").textContent = JSON.stringify(draft.reference_example, null, 2);
+
+    const versionNum = state.creatorUndoStack.length + 1;
+    document.getElementById("creator-iteration-badge").textContent = `Versão ${versionNum}`;
+    btnCreatorUndo.disabled = state.creatorUndoStack.length === 0;
+  }
+
+  function renderCreatorChat() {
+    const logEl = document.getElementById("creator-chat-log");
+    logEl.innerHTML = "";
+    state.creatorChat.forEach((msg) => {
+      const bubble = document.createElement("div");
+      bubble.className = `chat-bubble ${msg.role === "user" ? "user" : "assistant"}`;
+      const meta = document.createElement("span");
+      meta.className = "chat-bubble-meta";
+      meta.textContent = msg.role === "user" ? "Você" : "Gemini";
+      const body = document.createElement("div");
+      body.textContent = msg.text;
+      bubble.appendChild(meta);
+      bubble.appendChild(body);
+      logEl.appendChild(bubble);
+    });
+    logEl.scrollTop = logEl.scrollHeight;
+  }
 
   function setCreatorFile(file) {
     if (!file) return;
     state.creatorFile = file;
+    state.creatorFilename = file.name;
     creatorDropzone.classList.add("has-file");
     creatorFileLabel.textContent = `Arquivo selecionado: ${file.name} (${formatBytes(file.size)})`;
     btnCreatorGenerate.disabled = false;
@@ -1120,38 +1182,111 @@
 
     try {
       const res = await api("/api/profiles/generate-from-file", { method: "POST", body: form });
-      state.creatorDraft = res.draft;
-
-      document.getElementById("creator-prof-name").value = res.draft.name || "";
-      document.getElementById("creator-prof-desc").value = res.draft.description || "";
-      document.getElementById("creator-prof-instructions").value = res.draft.instructions || "";
-      document.getElementById("creator-duration-pill").textContent = `Gerado em ${(res.duration_ms / 1000).toFixed(2)}s`;
-      document.getElementById("creator-result-form").classList.remove("hidden");
-
-      document.getElementById("creator-empty-preview").classList.add("hidden");
-      document.getElementById("creator-preview-content").classList.remove("hidden");
-      document.getElementById("creator-preview-title").textContent = res.draft.name || "Novo Layout";
-      document.getElementById("creator-preview-meta").textContent =
-        `Modelo base: ${res.filename} • Molde fixado automaticamente ao salvar`;
-
-      const warnEl = document.getElementById("creator-warnings");
-      if (res.warnings && res.warnings.length > 0) {
-        warnEl.textContent = res.warnings.join(" | ");
-        warnEl.classList.remove("hidden");
-      } else {
-        warnEl.classList.add("hidden");
+      state.creatorFilename = res.filename || state.creatorFilename;
+      state.creatorUndoStack = [];
+      state.creatorChat = [];
+      if (goal) {
+        state.creatorChat.push({ role: "user", text: goal });
       }
+      state.creatorChat.push({
+        role: "assistant",
+        text: `Layout inicial "${res.draft.name}" criado. Agora você pode pedir ajustes pontuais abaixo!`,
+      });
+      renderCreatorDraftView(res.draft, res.preview_text, res.warnings, res.duration_ms, state.creatorFilename);
+      renderCreatorChat();
+      creatorRefineInput.value = "";
+      creatorRefineInput.focus();
 
-      document.getElementById("creator-thermal-pre").textContent = res.preview_text || "";
-      document.getElementById("creator-json-viewer").textContent = JSON.stringify(res.draft.reference_example, null, 2);
-
-      showToast("Layout e perfil gerados! Revise o preview ao lado e salve quando estiver do seu gosto.", "success", 5000);
+      showToast("Layout inicial gerado! Use o chat abaixo para refinar ou salve quando estiver perfeito.", "success", 5000);
     } catch (err) {
       showToast(`Erro ao criar layout: ${err.message}`, "error", 6500);
     } finally {
       btnCreatorGenerate.disabled = false;
-      if (btnLabel) btnLabel.textContent = "Gerar Novamente com Gemini";
+      if (btnLabel) btnLabel.textContent = "Recomeçar do Zero";
     }
+  });
+
+  async function runCreatorRefine() {
+    if (!state.creatorDraft) return;
+    const feedback = creatorRefineInput.value.trim();
+    if (!feedback) {
+      showToast("Digite qual ajuste deseja aplicar ao layout.", "warning");
+      creatorRefineInput.focus();
+      return;
+    }
+
+    // Sincroniza eventuais edicoes manuais nos campos antes de mandar para a IA
+    const currentSnapshot = {
+      name: document.getElementById("creator-prof-name").value.trim() || state.creatorDraft.name,
+      description: document.getElementById("creator-prof-desc").value.trim(),
+      instructions: document.getElementById("creator-prof-instructions").value.trim() || state.creatorDraft.instructions,
+      reference_example: state.creatorDraft.reference_example,
+    };
+
+    const prevUndoItem = {
+      draft: JSON.parse(JSON.stringify(currentSnapshot)),
+      preview: state.creatorPreview,
+      warnings: [...state.creatorWarnings],
+      chatLength: state.creatorChat.length,
+    };
+
+    const form = new FormData();
+    form.append("current_draft_json", JSON.stringify(currentSnapshot));
+    form.append("feedback", feedback);
+    form.append("history_json", JSON.stringify(state.creatorChat));
+    if (state.creatorFile) {
+      form.append("file", state.creatorFile);
+    }
+
+    const refineLbl = document.getElementById("btn-creator-refine-label");
+    btnCreatorRefine.disabled = true;
+    creatorRefineInput.disabled = true;
+    if (refineLbl) refineLbl.textContent = "Ajustando...";
+
+    // Mostra imediatamente a mensagem do usuario na conversa
+    state.creatorChat.push({ role: "user", text: feedback });
+    renderCreatorChat();
+    creatorRefineInput.value = "";
+
+    try {
+      const res = await api("/api/profiles/refine-draft", { method: "POST", body: form });
+      state.creatorUndoStack.push(prevUndoItem);
+      state.creatorChat.push({
+        role: "assistant",
+        text: res.change_summary || "Ajuste aplicado ao layout e às instruções.",
+      });
+      renderCreatorDraftView(res.draft, res.preview_text, res.warnings, res.duration_ms, state.creatorFilename);
+      renderCreatorChat();
+      showToast("Ajuste aplicado! Confira o preview atualizado ao lado.", "success", 3800);
+    } catch (err) {
+      // Remove a mensagem otimista em caso de erro e devolve o texto ao input
+      state.creatorChat.pop();
+      renderCreatorChat();
+      creatorRefineInput.value = feedback;
+      showToast(`Erro ao refinar layout: ${err.message}`, "error", 6500);
+    } finally {
+      btnCreatorRefine.disabled = false;
+      creatorRefineInput.disabled = false;
+      if (refineLbl) refineLbl.textContent = "Ajustar";
+      creatorRefineInput.focus();
+    }
+  }
+
+  btnCreatorRefine.addEventListener("click", runCreatorRefine);
+  creatorRefineInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      runCreatorRefine();
+    }
+  });
+
+  btnCreatorUndo.addEventListener("click", () => {
+    if (state.creatorUndoStack.length === 0) return;
+    const prev = state.creatorUndoStack.pop();
+    state.creatorChat = state.creatorChat.slice(0, prev.chatLength);
+    renderCreatorDraftView(prev.draft, prev.preview, prev.warnings, null, state.creatorFilename);
+    renderCreatorChat();
+    showToast("Voltou para a versão anterior do rascunho.", "info", 2800);
   });
 
   document.getElementById("btn-creator-print-draft").addEventListener("click", async (ev) => {

@@ -339,6 +339,44 @@
 
               <div id="creator-result-form" class="creator-result hidden">
                 <hr class="divider" />
+
+                <!-- Chat de Refinamento Iterativo com Memória -->
+                <div class="refine-panel" id="creator-refine-panel">
+                  <div class="refine-header">
+                    <div class="refine-title-group">
+                      <h3>Refinar Layout com a IA</h3>
+                      <span class="mono-chip" id="creator-iteration-badge">Versão 1</span>
+                    </div>
+                    <button class="btn btn-ghost btn-sm" type="button" id="btn-creator-undo" disabled title="Voltar para a versão anterior do rascunho">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="9 14 4 9 9 4"></polyline>
+                        <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+                      </svg>
+                      Desfazer
+                    </button>
+                  </div>
+                  <p class="muted refine-hint">Continue conversando para ajustar o resultado atual sem perder o que já ficou bom.</p>
+
+                  <div class="refine-chat-log" id="creator-chat-log" aria-live="polite"></div>
+
+                  <div class="refine-input-row">
+                    <input
+                      id="creator-refine-input"
+                      class="input input-sm"
+                      placeholder="Ex: Tire o campo Situação, coloque o nome da empresa no topo e remova o frete..."
+                      autocomplete="off"
+                    />
+                    <button class="btn btn-primary btn-sm" type="button" id="btn-creator-refine">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                      </svg>
+                      <span id="btn-creator-refine-label">Ajustar</span>
+                    </button>
+                  </div>
+                </div>
+
+                <hr class="divider" />
                 <div class="card-header">
                   <h2>Perfil Sugerido pela IA</h2>
                   <span class="pin-pill" id="creator-duration-pill">Pronto</span>
@@ -710,7 +748,7 @@
               <div class="about-specs">
                 <div class="spec-tile">
                   <span class="spec-label">Versão</span>
-                  <strong class="spec-value">1.2.1</strong>
+                  <strong class="spec-value">1.3.0</strong>
                 </div>
                 <div class="spec-tile">
                   <span class="spec-label">Compatibilidade</span>

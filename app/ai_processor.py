@@ -605,3 +605,117 @@ def generate_profile_from_document(
         warnings.insert(0, fallback_warning)
     logger.info("Layout/Perfil gerado via Gemini (%s) em %dms: '%s'", model_to_use, duration_ms, draft.name)
     return draft, duration_ms, warnings
+
+
+PROFILE_REFINER_SYSTEM = """Você é um arquiteto de layouts para impressoras térmicas (80mm / 58mm) atuando em modo de REFINAMENTO ITERATIVO (conversa contínua).
+
+O usuário já possui um rascunho de perfil (`name`, `description`, `instructions` e `reference_example`) e está pedindo ajustes pontuais.
+
+REGRAS OBRIGATÓRIAS:
+1. PRESERVE TUDO que o usuário NÃO pediu para mudar no rascunho atual (título, ordem de campos, seções, totais, rodapé e instruções anteriores).
+2. APLIQUE com precisão a nova solicitação do usuário considerando o histórico da conversa e o documento original anexo (se o usuário pedir para trazer de volta algum campo do PDF original, leia-o diretamente do documento anexo com 100% de fidelidade).
+3. MANTENHA SINCRONIA TOTAL: atualize TANTO o texto das `instructions` reutilizáveis quanto o `reference_example` para refletir o ajuste pedido (assim futuras impressões desse perfil também obedecerão a mudança).
+4. NUNCA escreva nomes técnicos de variáveis JSON (como metadata, sections, items, lines, totals, highlight=true, footer_lines, qr_code, unit_price, total_price) nos textos do cupom nem nas instruções.
+5. Para produtos/serviços, mantenha código (quando houver), descrição, quantidade, preço unitário e valor total sempre limpos (sem aspas curvas nem quebras de linha dentro de valores).
+6. Para QR Code, use APENAS o texto real fornecido em "QR CODES DECODIFICADOS DO DOCUMENTO" (nunca invente ou trunque com "...").
+7. Em `reference_example.ai_notes`, escreva uma frase curta em Português resumindo exatamente o ajuste que você acabou de aplicar."""
+
+
+def refine_profile_draft(
+    current_draft: GeneratedProfileDraft,
+    feedback: str,
+    history: list[dict[str, str]],
+    cfg: AppConfig,
+    raw_bytes: Optional[bytes] = None,
+    mime_type: Optional[str] = None,
+) -> tuple[GeneratedProfileDraft, int, list[str]]:
+    """Refina iterativamente um rascunho de perfil mantendo memoria da conversa e contexto atual."""
+    if not cfg.gemini_api_key.strip():
+        raise ValueError(
+            "Chave da API do Gemini não configurada. Acesse 'Configurações' e informe sua Gemini API Key."
+        )
+    if not feedback or not feedback.strip():
+        raise ValueError("Descreva qual melhoria ou ajuste você deseja aplicar ao layout.")
+
+    started = time.perf_counter()
+    decoded_qrs = extract_qr_codes(raw_bytes, mime_type) if (raw_bytes and mime_type) else []
+    client = genai.Client(api_key=cfg.gemini_api_key.strip())
+
+    history_lines: list[str] = []
+    for entry in (history or [])[-12:]:
+        role = "Usuário" if entry.get("role") == "user" else "IA"
+        txt = (entry.get("text") or "").strip()
+        if txt:
+            history_lines.append(f"- {role}: {txt}")
+    history_block = (
+        "HISTÓRICO DA CONVERSA ANTERIOR:\n" + "\n".join(history_lines) + "\n\n"
+        if history_lines
+        else ""
+    )
+
+    current_json = current_draft.model_dump_json(indent=2)
+    prompt = (
+        f"LARGURA DA BOBINA TÉRMICA: {cfg.paper_width_mm}mm ({cfg.chars_per_line} caracteres por linha)\n\n"
+        f"{history_block}"
+        f"RASCUNHO ATUAL DO PERFIL E MOLDE (JSON):\n{current_json}\n"
+        f"{_format_decoded_qr_block(decoded_qrs)}\n\n"
+        f"NOVA SOLICITAÇÃO DE AJUSTE DO USUÁRIO:\n{feedback.strip()}\n\n"
+        "Aplique exatamente este ajuste mantendo o restante do rascunho intacto e retorne o perfil completo atualizado."
+    )
+
+    contents: list[object] = [prompt]
+    if raw_bytes and mime_type:
+        if mime_type == "text/plain":
+            try:
+                decoded_text = raw_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                decoded_text = raw_bytes.decode("latin-1", errors="replace")
+            contents.append(f"CONTEÚDO DO DOCUMENTO ORIGINAL:\n\n{decoded_text}")
+        elif mime_type in ("application/pdf", "image/png", "image/jpeg", "image/webp"):
+            contents.append(types.Part.from_bytes(data=raw_bytes, mime_type=mime_type))
+
+    model_to_use = cfg.gemini_model.strip() or DEFAULT_GEMINI_MODEL
+    gen_config = types.GenerateContentConfig(
+        system_instruction=PROFILE_REFINER_SYSTEM,
+        response_mime_type="application/json",
+        response_schema=GeneratedProfileDraft,
+        temperature=0.05,
+    )
+    fallback_warning: Optional[str] = None
+    try:
+        response = client.models.generate_content(
+            model=model_to_use,
+            contents=contents,
+            config=gen_config,
+        )
+    except Exception as exc:
+        if is_model_unavailable_error(exc):
+            fallback = pick_fallback_model(cfg.gemini_api_key, model_to_use)
+            if fallback:
+                fallback_warning = f"Modelo '{model_to_use}' indisponível para sua chave; usado automaticamente '{fallback}'."
+                model_to_use = fallback
+                response = client.models.generate_content(
+                    model=model_to_use,
+                    contents=contents,
+                    config=gen_config,
+                )
+            else:
+                raise
+        else:
+            raise
+
+    duration_ms = int((time.perf_counter() - started) * 1000)
+
+    if response.parsed is not None and isinstance(response.parsed, GeneratedProfileDraft):
+        refined = response.parsed
+    elif response.text:
+        refined = GeneratedProfileDraft.model_validate_json(response.text)
+    else:
+        raise RuntimeError("O Gemini retornou uma resposta vazia ao refinar o layout.")
+
+    warnings = validate_receipt_numbers(refined.reference_example)
+    sanitize_and_reconcile_receipt(refined.reference_example, decoded_qrs, warnings)
+    if fallback_warning:
+        warnings.insert(0, fallback_warning)
+    logger.info("Layout/Perfil refinado via Gemini (%s) em %dms: '%s'", model_to_use, duration_ms, refined.name)
+    return refined, duration_ms, warnings

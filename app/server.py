@@ -18,6 +18,7 @@ from app.ai_processor import (
     DEFAULT_GEMINI_MODEL,
     generate_profile_from_document,
     list_available_gemini_models,
+    refine_profile_draft,
     test_gemini_connection,
 )
 from app.config import load_config, save_config
@@ -29,7 +30,7 @@ from app.printer_manager import (
     trigger_install_virtual_printer,
     trigger_uninstall_virtual_printer,
 )
-from app.schemas import AppConfig, PromptProfile, ReceiptDocument
+from app.schemas import AppConfig, GeneratedProfileDraft, PromptProfile, ReceiptDocument
 from app.spooler_server import VirtualPrinterSpoolerServer, detect_payload_format
 from app.thermal_renderer import build_test_receipt, render_escpos, render_preview_text
 
@@ -403,6 +404,70 @@ async def api_generate_profile_from_file(
         "duration_ms": duration_ms,
         "warnings": warnings,
         "filename": file.filename or "modelo",
+    }
+
+
+@app.post("/api/profiles/refine-draft")
+async def api_refine_profile_draft(
+    current_draft_json: str = Form(...),
+    feedback: str = Form(...),
+    history_json: str = Form(default="[]"),
+    file: Optional[UploadFile] = File(default=None),
+) -> dict[str, Any]:
+    """Refina um rascunho de perfil mantendo o contexto atual, o historico da conversa e o arquivo original."""
+    try:
+        current_draft = GeneratedProfileDraft.model_validate_json(current_draft_json)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Rascunho atual inválido: {exc}") from exc
+
+    try:
+        history = json.loads(history_json) if history_json else []
+        if not isinstance(history, list):
+            history = []
+    except Exception:
+        history = []
+
+    raw_bytes: Optional[bytes] = None
+    mime_type: Optional[str] = None
+    if file is not None:
+        raw_upload = await file.read()
+        if raw_upload:
+            cleaned, detected_mime, _ext = detect_payload_format(raw_upload)
+            mime_type = file.content_type if file.content_type in (
+                "application/pdf",
+                "image/png",
+                "image/jpeg",
+                "image/webp",
+                "text/plain",
+            ) else detected_mime
+            raw_bytes = cleaned if detected_mime == "application/pdf" else raw_upload
+
+    cfg = load_config()
+    try:
+        refined, duration_ms, warnings = await asyncio.to_thread(
+            refine_profile_draft,
+            current_draft,
+            feedback,
+            history,
+            cfg,
+            raw_bytes,
+            mime_type,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Falha ao refinar layout/perfil via Gemini")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    preview_text = render_preview_text(refined.reference_example, cfg.chars_per_line)
+    change_summary = (refined.reference_example.ai_notes or "").strip() or "Ajuste aplicado ao layout e às instruções."
+    return {
+        "ok": True,
+        "draft": refined.model_dump(mode="json"),
+        "preview_text": preview_text,
+        "duration_ms": duration_ms,
+        "warnings": warnings,
+        "change_summary": change_summary,
     }
 
 
