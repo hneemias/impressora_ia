@@ -174,7 +174,13 @@ namespace ImpressoraIA
                 {
                     Logger.Warn("Falha ao verificar atualização: " + ex.Message);
                     if (manual)
-                        ShowTrayBalloon(trayIcon, "Atualização", "Erro ao consultar GitHub: " + ex.Message, ToolTipIcon.Warning);
+                    {
+                        var friendly = ErrorFormatter.ClassifyError(ex, "gemini", "");
+                        string msg = friendly.Code == "NETWORK_OFFLINE"
+                            ? "Sem conexão com a internet para verificar atualizações."
+                            : friendly.Message;
+                        ShowTrayBalloon(trayIcon, "Atualização", msg, ToolTipIcon.Warning);
+                    }
                 }
             });
         }

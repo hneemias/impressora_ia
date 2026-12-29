@@ -299,6 +299,7 @@ def _classify_gemini_error(raw: str, low: str, tech: str) -> FriendlyError:
     if any(
         m in low
         for m in (
+            "sem conexão",
             "connecterror",
             "connectionerror",
             "getaddrinfo",
@@ -316,9 +317,10 @@ def _classify_gemini_error(raw: str, low: str, tech: str) -> FriendlyError:
         return FriendlyError(
             code="NETWORK_OFFLINE",
             title="Sem conexão com a internet",
-            message="Não foi possível conectar aos servidores do Google Gemini.",
-            hint="Verifique se o computador está com internet e se o firewall permite acesso a generativelanguage.googleapis.com.",
+            message="O computador parece estar sem internet. A Impressora IA precisa de conexão para enviar documentos ao Google Gemini.",
+            hint="Verifique o Wi-Fi/cabo de rede e clique em Tentar Novamente. Se o erro persistir, confira se o firewall permite acesso a generativelanguage.googleapis.com.",
             technical=tech,
+            retryable=True,
         )
 
     # 10. Resposta vazia / bloqueada por seguranca / JSON invalido

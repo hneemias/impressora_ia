@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -527,6 +528,9 @@ namespace ImpressoraIA
             if (string.IsNullOrEmpty(cleanKey))
                 throw new InvalidOperationException("Informe uma Gemini API Key para consultar os modelos disponíveis.");
 
+            if (!NetworkInterface.GetIsNetworkAvailable())
+                throw new InvalidOperationException("Sem conexão com a internet no momento. Conecte o computador à rede para consultar os modelos do Gemini.");
+
             string url = string.Format(
                 "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key={0}",
                 Uri.EscapeDataString(cleanKey)
@@ -741,6 +745,9 @@ namespace ImpressoraIA
                 };
             }
 
+            if (!NetworkInterface.GetIsNetworkAvailable())
+                throw new InvalidOperationException("Sem conexão com a internet no momento. Conecte o computador à rede para processar documentos com o Google Gemini.");
+
             string reqJson = JsonHelper.Serialize(bodyObj);
             byte[] reqBytes = Encoding.UTF8.GetBytes(reqJson);
 
@@ -751,14 +758,14 @@ namespace ImpressoraIA
             req.Timeout = 90000;
             req.ReadWriteTimeout = 90000;
 
-            using (var reqStream = req.GetRequestStream())
-            {
-                reqStream.Write(reqBytes, 0, reqBytes.Length);
-            }
-
             string respJson;
             try
             {
+                using (var reqStream = req.GetRequestStream())
+                {
+                    reqStream.Write(reqBytes, 0, reqBytes.Length);
+                }
+
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                 {

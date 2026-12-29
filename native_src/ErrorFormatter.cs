@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Text.RegularExpressions;
 
 namespace ImpressoraIA
@@ -305,23 +306,25 @@ namespace ImpressoraIA
             }
 
             // 9. Sem internet / DNS / Rede
-            if ((wex != null && (wex.Status == WebExceptionStatus.NameResolutionFailure ||
+            if (!NetworkInterface.GetIsNetworkAvailable() ||
+                (wex != null && (wex.Status == WebExceptionStatus.NameResolutionFailure ||
                                  wex.Status == WebExceptionStatus.ConnectFailure ||
                                  wex.Status == WebExceptionStatus.ConnectionClosed ||
                                  wex.Status == WebExceptionStatus.ProxyNameResolutionFailure ||
                                  wex.Status == WebExceptionStatus.ReceiveFailure ||
                                  wex.Status == WebExceptionStatus.SendFailure)) ||
-                ContainsAny(low, "nameresolution", "connectfailure", "connection refused", "connection reset",
-                    "failed to resolve", "network is unreachable", "no such host", "nome remoto não pôde ser resolvido",
-                    "não foi possível conectar"))
+                ContainsAny(low, "sem conexão", "nameresolution", "connectfailure", "connection refused", "connection reset",
+                    "failed to resolve", "network is unreachable", "unreachable network", "no such host",
+                    "nome remoto não pôde ser resolvido", "impossível conectar", "não foi possível conectar", "rede inacessível"))
             {
                 return new FriendlyError
                 {
                     Code = "NETWORK_OFFLINE",
                     Title = "Sem conexão com a internet",
-                    Message = "Não foi possível conectar aos servidores do Google Gemini.",
-                    Hint = "Verifique se o computador está com internet e se o firewall permite acesso a generativelanguage.googleapis.com.",
-                    Technical = tech
+                    Message = "O computador parece estar sem internet. A Impressora IA precisa de conexão para enviar documentos ao Google Gemini.",
+                    Hint = "Verifique o Wi-Fi/cabo de rede e clique em Tentar Novamente. Se o erro persistir, confira se o firewall permite acesso a generativelanguage.googleapis.com.",
+                    Technical = tech,
+                    Retryable = true
                 };
             }
 
