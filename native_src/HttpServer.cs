@@ -261,6 +261,13 @@ namespace ImpressoraIA
                     return;
                 }
 
+                // Favicon na raiz
+                if (method == "GET" && path == "/favicon.ico")
+                {
+                    ServeFile(stream, Path.Combine(AppPaths.StaticDir, "favicon.ico"), "image/x-icon", null);
+                    return;
+                }
+
                 // Arquivos estaticos
                 if (method == "GET" && path.StartsWith("/static/", StringComparison.OrdinalIgnoreCase))
                 {
