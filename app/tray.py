@@ -42,7 +42,7 @@ class TrayController:
         if self._icon is None:
             return
         try:
-            safe_title = (title or "Impressora IA — Erro").strip()[:63]
+            safe_title = (title or "Erro na impressão").strip()[:63]
             safe_msg = (message or "Ocorreu um erro ao processar a impressão.").strip()[:240]
             self._icon.notify(safe_msg, safe_title)  # type: ignore[attr-defined]
         except Exception as exc:

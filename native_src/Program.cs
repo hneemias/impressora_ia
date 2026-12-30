@@ -3,8 +3,10 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace ImpressoraIA
 {
@@ -18,10 +20,41 @@ namespace ImpressoraIA
         private static string _panelUrl = "http://127.0.0.1:8765";
         private static string _lastBalloonUrl = "";
         private static readonly object _spoolerLock = new object();
+        private const string AppUserModelId = "ImpressoraIA.Desktop";
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int SetCurrentProcessExplicitAppUserModelID(string appID);
+
+        private static void ConfigureWindowsAppIdentity()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Classes\AppUserModelId\" + AppUserModelId))
+                {
+                    if (key != null)
+                    {
+                        key.SetValue("DisplayName", "Impressora IA", RegistryValueKind.String);
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
+            }
+            catch
+            {
+            }
+        }
 
         [STAThread]
         public static void Main(string[] args)
         {
+            ConfigureWindowsAppIdentity();
+
             // Essencial para conectar na API do Google Gemini no Windows 7 SP1
             ServicePointManager.SecurityProtocol =
                 SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
@@ -139,7 +172,7 @@ namespace ImpressoraIA
                 var marshal = _uiMarshal;
                 if (tray == null || marshal == null || marshal.IsDisposed) return;
 
-                string title = "Impressora IA — " + (!string.IsNullOrWhiteSpace(job.error_title) ? job.error_title : "Erro na impressão");
+                string title = !string.IsNullOrWhiteSpace(job.error_title) ? job.error_title : "Erro na impressão";
                 if (title.Length > 63) title = title.Substring(0, 60) + "...";
 
                 string msg = !string.IsNullOrWhiteSpace(job.error_message)

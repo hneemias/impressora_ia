@@ -83,7 +83,7 @@ def main() -> None:
                     current_cfg = load_config()
                     if not current_cfg.tray_notifications:
                         return
-                    title = f"Impressora IA — {job.error_title or 'Erro na impressão'}"
+                    title = job.error_title or "Erro na impressão"
                     msg_parts = [job.error_message or "Falha ao processar impressão."]
                     if job.error_hint:
                         msg_parts.append(job.error_hint)
